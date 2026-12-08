@@ -21,7 +21,7 @@ import {
 } from "./release-prepare.ts";
 
 /** The nightly channel's updater manifest: the rolling `nightly` release (nightly.yml). */
-export const NIGHTLY_ENDPOINT = "https://github.com/l0ng-ai/openidea/releases/download/nightly/latest.json";
+export const NIGHTLY_ENDPOINT = "https://github.com/Fleetglow/ZH-OpenIDEA/releases/download/nightly/latest.json";
 
 /**
  * Bundle targets built for a nightly: every target except RPM, whose package version rejects

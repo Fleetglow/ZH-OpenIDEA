@@ -1,9 +1,11 @@
+use crate::windows::WorkbenchWindows;
 use ide_core::{EventSink, IdeEvent, SharedSink};
+
 use parking_lot::Mutex;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, UserAttentionType};
+use tauri::{AppHandle, Emitter, UserAttentionType};
 
 /// Name of the single backend → UI event. Payload: [`IdeEvent`].
 pub const IDE_EVENT: &str = "ide://event";
@@ -150,7 +152,7 @@ fn flash_taskbar_unless_focused(app: &AppHandle, owner: Option<&str>) {
         if crate::application_focus::application_active(&handle) {
             return;
         }
-        let windows = handle.webview_windows();
+        let windows = handle.workbench_windows();
         for label in attention_windows(windows.keys(), owner.as_deref()) {
             let _ = windows[label].request_user_attention(Some(UserAttentionType::Informational));
         }
@@ -201,7 +203,7 @@ impl EventSink for TauriSink {
             } else {
                 let app = self.app.clone();
                 let _ = self.app.run_on_main_thread(move || {
-                    if let Some(window) = app.get_webview_window(&label) {
+                    if let Some(window) = app.workbench_window(&label) {
                         let _ = window.unminimize();
                         let _ = window.show();
                         let _ = window.set_focus();

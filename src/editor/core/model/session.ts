@@ -1,7 +1,7 @@
 /**
  * Editor session per project (IDEA's workspace.xml editor state): open file
- * tabs with pinned / preview flags and the active tab of every pane, the split
- * layout, the active pane and caret / scroll position per file. Tabs of editor
+ * tabs with pinned / preview flags and the active tab of every pane, split
+ * sizes, the active pane and caret / scroll position per file. Tabs of editor
  * kinds that ask for it (`EditorKindContribution.restorable`, like IDEA's
  * FileEditorProvider state) are saved too, as their whole input. Serialised to
  * plain JSON (localStorage, keyed by project root) and rebuilt into a fresh
@@ -10,7 +10,7 @@
 import { ipcPath } from "@/platform/paths";
 import { parseRemoteLocation } from "@/platform/remote";
 import type { EditorInput } from "@/workbench/contributions";
-import { initialTabsState, paneIds, type LayoutNode, type Pane, type Tab, type TabsState } from "./tabs";
+import { initialTabsState, nodeId, paneIds, type LayoutNode, type Pane, type Tab, type TabsState } from "./tabs";
 
 /** A file tab (`path`), or a tab of a restorable editor kind (`input`, with JSON `data`). */
 export interface SessionTab {
@@ -24,7 +24,7 @@ export interface SessionTab {
 
 export type SessionLayout =
   | { kind: "pane"; tabs: SessionTab[]; active: number }
-  | { kind: "split"; dir: "row" | "column"; children: SessionLayout[] };
+  | { kind: "split"; dir: "row" | "column"; children: SessionLayout[]; sizes?: number[] };
 
 export interface FileViewState {
   anchor: number;
@@ -49,6 +49,21 @@ export interface EditorSession {
 const STORAGE_PREFIX = "openidea.editorSession.v1:";
 
 const isFileTab = (t: Tab) => t.input.kind === "file" && !!t.input.path;
+
+/** Keeps split sizes in child order as unsaved or invalid panes are dropped. */
+function sessionSplit(dir: "row" | "column", children: (SessionLayout | null)[], sizes: unknown): SessionLayout | null {
+  const kept = children.filter((child) => child !== null);
+  if (kept.length < 2) return kept[0] ?? null;
+  const weights: unknown[] =
+    Array.isArray(sizes) && sizes.length === children.length ? sizes.filter((_, i) => children[i] !== null) : [];
+  if (
+    weights.length === kept.length &&
+    weights.every((n): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100) &&
+    weights.some((n) => n > 0)
+  )
+    return { kind: "split", dir, children: kept, sizes: weights };
+  return { kind: "split", dir, children: kept };
+}
 
 /**
  * `restorable`: whether a non-file tab is saved (its kind asked for it). `library`: whether a
@@ -82,9 +97,8 @@ export function serializeSession(
         active,
       };
     }
-    const children = n.children.map(walk).filter((c): c is SessionLayout => !!c);
-    if (!children.length) return null;
-    return children.length === 1 ? children[0]! : { kind: "split", dir: n.dir, children };
+    const sizes = n.sizes;
+    return sessionSplit(n.dir, n.children.map(walk), sizes && n.children.map((child) => sizes[nodeId(child)]));
   };
   const layout = walk(s.layout);
   if (!layout) return null;
@@ -146,9 +160,11 @@ export function parseSession(raw: unknown): EditorSession | null {
       return { kind: "pane", tabs, active };
     }
     if (n.kind === "split" && (n.dir === "row" || n.dir === "column") && Array.isArray(n.children)) {
-      const children = n.children.map((c) => check(c, depth + 1)).filter((c): c is SessionLayout => !!c);
-      if (!children.length) return null;
-      return children.length === 1 ? children[0]! : { kind: "split", dir: n.dir, children };
+      return sessionSplit(
+        n.dir,
+        Array.from(n.children, (c) => check(c, depth + 1)),
+        n.sizes,
+      );
     }
     return null;
   };
@@ -229,7 +245,15 @@ export function restoreTabsState(session: EditorSession, fileKey: (path: string)
       order.push(paneId);
       return { kind: "pane", paneId };
     }
-    return { kind: "split", id: id("split"), dir: l.dir, children: l.children.map(build) };
+    const children = l.children.map(build);
+    const sizes = l.sizes;
+    return {
+      kind: "split",
+      id: id("split"),
+      dir: l.dir,
+      children,
+      ...(sizes && { sizes: Object.fromEntries(children.map((child, i) => [nodeId(child), sizes[i]!])) }),
+    };
   };
   const layout = build(session.layout);
   if (!order.length) return initialTabsState();

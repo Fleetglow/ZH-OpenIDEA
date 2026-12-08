@@ -29,7 +29,14 @@ export interface Pane {
 
 export type LayoutNode =
   | { kind: "pane"; paneId: string }
-  | { kind: "split"; id: string; dir: "row" | "column"; children: LayoutNode[] };
+  | {
+      kind: "split";
+      id: string;
+      dir: "row" | "column";
+      children: LayoutNode[];
+      /** Relative sizes keyed by child panel id. */
+      sizes?: Record<string, number>;
+    };
 
 export interface ClosedTab {
   input: EditorInput;
@@ -454,15 +461,46 @@ export function moveTab(
 
 // --- splits -----------------------------------------------------------------
 
+type SplitNode = Extract<LayoutNode, { kind: "split" }>;
+
+/** A surviving branch keeps its parent's weight even if the branch collapses or is flattened. */
+function flattenSplit(n: SplitNode, children: (LayoutNode | null)[], dir = n.dir): SplitNode {
+  const flat: LayoutNode[] = [];
+  const sizes: Record<string, number> = {};
+  children.forEach((child, i) => {
+    if (!child) return;
+    const weight = n.sizes?.[nodeId(n.children[i]!)];
+    if (child.kind !== "split" || child.dir !== dir) {
+      flat.push(child);
+      if (weight !== undefined) sizes[nodeId(child)] = weight;
+      return;
+    }
+    flat.push(...child.children);
+    if (weight === undefined) return;
+    const weights = child.children.map((c) => child.sizes?.[nodeId(c)] ?? 0);
+    const total = weights.reduce((sum, size) => sum + size, 0);
+    child.children.forEach((c, j) => {
+      sizes[nodeId(c)] = weight * (total ? weights[j]! / total : 1 / weights.length);
+    });
+  });
+  const total = Object.values(sizes).reduce((sum, size) => sum + size, 0);
+  return {
+    kind: "split",
+    id: n.id,
+    dir,
+    children: flat,
+    ...(total > 0 && Object.keys(sizes).length === flat.length
+      ? { sizes: Object.fromEntries(flat.map((c) => [nodeId(c), (sizes[nodeId(c)]! / total) * 100])) }
+      : {}),
+  };
+}
+
 function mapLayout(n: LayoutNode, f: (n: LayoutNode) => LayoutNode | null): LayoutNode | null {
   const mapped = f(n);
   if (mapped !== n || n.kind === "pane") return mapped;
-  const children = n.children.map((c) => mapLayout(c, f)).filter((c): c is LayoutNode => !!c);
-  if (!children.length) return null;
-  if (children.length === 1) return children[0]!;
-  // Flatten nested splits in the same direction.
-  const flat = children.flatMap((c) => (c.kind === "split" && c.dir === n.dir ? c.children : [c]));
-  return { ...n, children: flat };
+  const children = n.children.map((c) => mapLayout(c, f));
+  const kept = children.filter((c) => c !== null);
+  return kept.length < 2 ? (kept[0] ?? null) : flattenSplit(n, children);
 }
 
 /** Splits `paneId` and opens a copy of its active tab in the new pane. */
@@ -500,8 +538,7 @@ export function changeSplitOrientation(s: TabsState, paneId: string): TabsState 
   const flipped = mapLayout(s.layout, (n) => {
     if (n.kind !== "split" || !n.children.some((c) => c.kind === "pane" && c.paneId === paneId)) return n;
     changed = true;
-    const dir = n.dir === "row" ? "column" : "row";
-    return { ...n, dir, children: n.children.flatMap((c) => (c.kind === "split" && c.dir === dir ? c.children : [c])) };
+    return flattenSplit(n, n.children, n.dir === "row" ? "column" : "row");
   })!;
   // The parent flattens a flipped split that now runs its way; the flipped one absorbs its children.
   return changed ? { ...s, layout: flipped } : s;

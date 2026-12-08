@@ -9,6 +9,7 @@
 mod application_focus;
 #[cfg(target_os = "macos")]
 mod background_tab;
+mod browser_picker;
 mod built_in_server;
 mod cli;
 mod commands;
@@ -53,6 +54,8 @@ mod windows_webview_keys;
 #[cfg(windows)]
 mod windows_webview_recovery;
 mod xcode_icon;
+
+use crate::windows::WorkbenchWindows;
 
 use parking_lot::Mutex;
 use state::AppState;
@@ -147,7 +150,8 @@ pub fn run() {
     #[cfg(windows)]
     let app = app.plugin(window_work_area::init());
     let app = app
-        .plugin(tauri_plugin_opener::init())
+        // Let guest webviews handle link clicks through their native new-window callback.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init());
     #[cfg(windows)]
@@ -187,13 +191,19 @@ pub fn run() {
     let early_opens: Arc<Mutex<Option<Vec<PathBuf>>>> = Arc::default();
     let setup_opens = early_opens.clone();
     let typed_invoke = builder.invoke_handler();
-    // Raw Response is not a JSON/Specta type; keep the binary command out of generated bindings.
-    let raw_invoke: fn(tauri::ipc::Invoke) -> bool = tauri::generate_handler![commands::fonts::user_font_data];
-    let invoke = Arc::new(move |request: tauri::ipc::Invoke| {
-        if request.message.command() == "user_font_data" { raw_invoke(request) } else { typed_invoke(request) }
+    // Raw Response is not a JSON/Specta type; register binary commands separately.
+    let raw_invoke: fn(tauri::ipc::Invoke) -> bool =
+        tauri::generate_handler![commands::fonts::user_font_data, commands::web::web_browser_frame];
+    let invoke = Arc::new(move |request: tauri::ipc::Invoke| match request.message.command() {
+        "user_font_data" | "web_browser_frame" => raw_invoke(request),
+        _ => typed_invoke(request),
     });
     app.invoke_handler(move |request| {
         let webview = request.message.webview_ref();
+        if browser_picker::is_guest(webview.label()) {
+            request.resolver.reject("Browser pages cannot invoke IDE commands");
+            return true;
+        }
         if let Some(state) = webview.try_state::<AppState>() {
             let label = AppState::owner_window(webview.label());
             let command = request.message.command();
@@ -323,6 +333,7 @@ pub fn run() {
             }
         }
         tauri::WindowEvent::Destroyed => {
+            browser_picker::forget(window.label());
             // Also release a view that failed during startup, before the parent could watch it.
             if let Some(state) = window.try_state::<AppState>()
                 && let Ok(project) = state.host.project(window.label())
@@ -484,7 +495,7 @@ pub(crate) fn dispatch_menu_action(app: &tauri::AppHandle, id: &str) {
             let label = match windows::menu_destination(w.label(), &route.action) {
                 windows::MenuDestination::Own => w.label(),
                 windows::MenuDestination::Parent { label, raise } => {
-                    if raise && let Some(parent) = app.get_webview_window(label) {
+                    if raise && let Some(parent) = app.workbench_window(label) {
                         windows::focus(&parent);
                         return_to = Some(w.label());
                     }

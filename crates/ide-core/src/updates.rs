@@ -33,9 +33,9 @@ impl UpdateSource {
 /// System Settings › Updates › Update channel: which release line updates come from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateChannel {
-    /// `releases/latest`, never a prerelease, mirrored on CNB.
+    /// The latest stable release on GitHub.
     Stable,
-    /// The rolling `nightly` release (nightly.yml), on GitHub only.
+    /// The rolling `nightly` release on GitHub.
     Nightly,
 }
 

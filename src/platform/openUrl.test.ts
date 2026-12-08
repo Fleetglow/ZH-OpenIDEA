@@ -5,7 +5,7 @@ const openUrl = vi.fn(async (_url: string) => {});
 vi.mock("./ipc", () => ({ isTauri: () => true }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
-import { installMiddleClickLinks, openExternalUrl } from "./openUrl";
+import { installWorkbenchLinks, openExternalUrl } from "./openUrl";
 
 describe("openExternalUrl", () => {
   beforeEach(() => openUrl.mockClear());
@@ -40,8 +40,21 @@ describe("middle click on a link", () => {
     return event;
   };
 
+  it("opens a blank-target link from the workbench in the system browser", async () => {
+    const off = installWorkbenchLinks();
+    try {
+      document.body.innerHTML = '<a href="https://example.com/" target="_blank"><span>Open</span></a>';
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+      document.querySelector("span")!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://example.com/"));
+    } finally {
+      off();
+    }
+  });
+
   it("opens a web link in the browser instead of letting the webview navigate (#4992)", async () => {
-    const off = installMiddleClickLinks();
+    const off = installWorkbenchLinks();
     document.body.innerHTML = '<p><a href="https://example.com/pr/1"><code>#1</code></a><a href="/local">x</a></p>';
     const event = middleClick(document.querySelector("code")!);
     expect(event.defaultPrevented).toBe(true);

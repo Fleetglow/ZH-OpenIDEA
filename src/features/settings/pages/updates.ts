@@ -8,7 +8,7 @@ export const UPDATES_PAGE: PageSpec = {
   id: "general.updates",
   title: "Updates",
   order: 3,
-  keywords: ["update", "upgrade", "version", "automatic", "GitHub", "CNB", "channel", "nightly", "stable"],
+  keywords: ["update", "upgrade", "version", "automatic", "GitHub", "channel", "nightly", "stable"],
   sections: [
     {
       options: [
@@ -31,17 +31,6 @@ export const UPDATES_PAGE: PageSpec = {
           options: [
             { value: "stable", label: "Stable" },
             { value: "nightly", label: "Nightly" },
-          ],
-        },
-        {
-          kind: "select",
-          key: "general.updateSource",
-          label: "Update source",
-          hint: "Where updates are downloaded from. If it can't be reached, the other source is tried.",
-          options: [
-            { value: "auto", label: "Automatic" },
-            { value: "github", label: "GitHub" },
-            { value: "cnb", label: "CNB (China mirror)" },
           ],
         },
         {

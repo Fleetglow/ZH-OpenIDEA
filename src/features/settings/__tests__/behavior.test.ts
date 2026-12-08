@@ -328,11 +328,12 @@ describe("update channel", () => {
     }
   });
 
-  it("sits before the update source and says what switching does", async () => {
+  it("keeps channel selection with a single update source", async () => {
     const { CLIENT_SETTINGS_KEYS } = await import("@/platform/clientSettings");
     const { options, channel } = await channelOption();
     const keys = options.map((o) => ("key" in o ? o.key : o.label));
-    expect(keys.indexOf("general.updateChannel")).toBe(keys.indexOf("general.updateSource") - 1);
+    expect(keys).toContain("general.updateChannel");
+    expect(keys).not.toContain("general.updateSource");
     expect(channel).toMatchObject({
       kind: "select",
       label: "Update channel",
@@ -349,7 +350,7 @@ describe("update channel", () => {
     expect(CLIENT_SETTINGS_KEYS).toContain("general.updateChannel");
   });
 
-  it("is translated wherever the update source is", async () => {
+  it("has translations for the channel and its options", async () => {
     const { hint } = (await channelOption()).channel as { hint: string };
     const langs = ["zh", "zh-TW", "ru", "tr"];
     const texts = await Promise.all(langs.map((lang) => import(`@/platform/locales/text/${lang}.json`)));

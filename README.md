@@ -1,85 +1,19 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="src-tauri/icons/source/openidea-wordmark-dark.svg">
-    <img src="src-tauri/icons/source/openidea-wordmark.svg" alt="OpenIDEA" height="56">
-  </picture>
-</p>
+# OpenIDEA 修改版
 
-<p align="center">
-  The IDE you know, rebuilt in Rust.
-</p>
+基于原项目 [l0ng-ai/openidea](https://github.com/l0ng-ai/openidea) 修改。
 
-<p align="center">
-  English · <a href="README.zh-CN.md">简体中文</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a>
-</p>
+- 恢复内置浏览器。网页可以在编辑区打开多个标签，也可以在右侧工具窗口浏览。支持直接输入 `localhost:3000` 或 `www.baidu.com` 这类地址，网页里要求新窗口打开的链接会在新标签页打开。
+- 重新打开项目时恢复浏览器标签页的网址。修复了重启后网页白屏、菜单打开时网页消失，以及部分网页反复闪动的问题。
+- 按项目保存左右和上下分栏的比例，并扩大分隔条的拖动范围，方便并排查看代码和网页。
 
-<p align="center">
-  <a href="https://github.com/l0ng-ai/openidea/releases/latest"><b>Download</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://openidea.sh">Docs</a>
-  &nbsp;·&nbsp;
-  <a href="#benchmark">Benchmark</a>
-  &nbsp;·&nbsp;
-  <a href="#plugins">Plugins</a>
-  &nbsp;·&nbsp;
-  <a href="#community">Community</a>
-</p>
+## 内置浏览器怎么用
 
-https://github.com/user-attachments/assets/234dd54c-1255-4b3a-b35c-533d78d737c0
+1. 打开一个受信任的本地项目。点击编辑区标签栏的 **+** 新建浏览器标签页，也可以在**查找操作**（Windows / Linux 按 `Ctrl+Shift+A`，macOS 按 `Shift+Command+A`）中搜索**打开浏览器**，打开右侧工具窗口。
+2. 在地址栏输入 `localhost:3000` 或 `www.baidu.com`，按 `Enter` 打开。也可以右键点击运行或调试控制台里的本机网址，选择**在浏览器工具窗口中打开**。
+3. 要把网页元素作为编程助手的参考，点击**检查元素**，在页面上点选元素，再将它添加到助手草稿。按 `Esc` 可以退出检查。
 
-OpenIDEA brings the IntelliJ IDEA way of working — its keymap, its tool windows,
-its search-everything habits — to a native app with a Rust core.
+## 发布与自动更新
 
-Editor, code insight, debugger, Git, terminal, database and HTTP clients,
-for 60+ languages. Builds for macOS, Windows and Linux.
+应用从本仓库的 [GitHub Releases](https://github.com/Fleetglow/ZH-OpenIDEA/releases) 检查更新，并校验下载包的 Tauri 签名。旧安装包需要手动安装一次切换更新源后的版本。
 
-On macOS you can also install it with Homebrew:
-
-```bash
-brew install --cask l0ng-ai/tap/openidea
-```
-
-## Benchmark
-
-Opening [freqtrade](https://github.com/freqtrade/freqtrade) (Python, ~770 files)
-with warm caches, median of 5 runs:
-
-|                             | OpenIDEA          | IntelliJ IDEA 2026.2.3 |
-| --------------------------- | ----------------- | ---------------------- |
-| Window with the project     | **0.9 s**         | 3.1 s                  |
-| Ready (CPU settled)         | **1.1 s**         | 13.2 s                 |
-| Memory (USS, all processes) | **169 MB**        | 2011 MB                |
-| CPU time until ready        | **2.4 s**         | 47.9 s                 |
-| Idle CPU                    | **4 %** of a core | 7 % of a core          |
-| Quit                        | **0.3 s**         | 5.9 s                  |
-
-A release build of OpenIDEA from `main` and IDEA with default settings and plugins, on
-Windows 11, 32-core AMD, 62 GB RAM.
-IDEA analyses Python more deeply, so "ready" doesn't mean the same work on
-both sides. Both are measured from the outside, the same way: see
-[`perf/compare`](perf/compare) to run it on your machine and projects.
-
-## Plugins
-
-Plugins add actions, completion, quick fixes, tool windows, custom editors,
-themes, file icons and languages. They run as sandboxed WebAssembly components;
-themes, icon themes and languages need no code at all.
-
-Install them from Settings › Plugins, or start your own with
-`openidea-plugin new` — see [Writing OpenIDEA plugins](https://openidea.sh/en/plugins) and
-the [official plugins](plugins/official). The plugin API is still a preview.
-
-## Community
-
-- [Discord](https://discord.gg/AsZqMgxZm) — questions, feedback and release news.
-- WeChat group — scan to join:
-
-  <img src=".github/assets/wechat-group-5.png" alt="WeChat group QR code" width="200">
-
-- Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [contributor docs](https://openidea.sh/en/contribute/setup).
-
-## License
-
-[Apache 2.0](LICENSE). Bundled third-party assets are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
-
-<sub>Not affiliated with JetBrains. IntelliJ IDEA is a trademark of JetBrains s.r.o.</sub>
+发布前，在 GitHub Actions 配置变量 `TAURI_SIGNING_PUBLIC_KEY`，填入公钥文件内容，并在 `release` 环境的 Secrets 中配置 `TAURI_SIGNING_PRIVATE_KEY` 和对应的 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。后续更新沿用同一对密钥。用 `pnpm release:prepare <版本号>` 更新应用版本，提交后推送匹配的 `v<版本号>` 标签。发布流程会上传签名安装包和 `latest.json`。

@@ -14,7 +14,8 @@ tauri-build = { version = "2.8", features = [] }
 dunce.workspace = true
 
 [dependencies]
-tauri = { version = "2.13", features = [] }
+# Tauri 2 gates Window::add_child behind its multiwebview feature.
+tauri = { version = "2.13", features = ["unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
@@ -87,13 +88,16 @@ security-framework = "3.7"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSAnimationContext", "NSApplication", "NSBitmapImageRep", "NSButton", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSResponder", "NSScreen", "NSTextCheckingClient", "NSTitlebarAccessoryViewController", "NSToolbar", "NSView", "NSViewController", "NSWindow", "NSWindowTabGroup", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSDictionary", "NSGeometry", "NSLocale", "NSNotification", "NSOperation", "NSString"] }
-objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "WKWebViewConfiguration", "WKPreferences"] }
+# Browser history and snapshots, and the debug font-restriction override.
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKWebView", "WKWebViewConfiguration", "WKPreferences", "WKSnapshotConfiguration"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Wayland detection and the client size without GTK's CSD shadow (linux_window_state.rs).
 gtk = "0.19"
 # WebKit settings of the web views (linux_webkit.rs).
 webkit2gtk = "3"
+# Encode WebKit viewport snapshots for workbench menus.
+cairo-rs = { version = "0.22", features = ["png"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

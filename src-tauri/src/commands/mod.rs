@@ -215,8 +215,8 @@ fn catalogue() -> (tauri_specta::Commands<tauri::Wry>, Vec<Command>) {
         desktop workspace;
         desktop wsl;
         host;
-        // Its raw response isn't a JSON type: `lib.rs` registers it outside the bindings.
-        raw [fonts::user_font_data]
+        // `lib.rs` registers the binary responses outside the JSON bindings.
+        raw [fonts::user_font_data, web::web_browser_frame]
     );
     (commands, declarations.to_vec())
 }

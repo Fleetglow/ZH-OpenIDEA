@@ -5,7 +5,7 @@ members = ["crates/*", "src-tauri"]
 exclude = ["sdk", "plugins", "vendor"]
 
 [workspace.package]
-version = "0.1.58"
+version = "0.1.59"
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"
@@ -162,7 +162,6 @@ panic = "unwind"
 # Keep the symbol table: crash reports and logged backtraces name functions.
 strip = "debuginfo"
 
-# tauri-plugin-mcp-bridge 0.13.2 (debug-only E2E bridge) pins `tauri ~2.12`; this copy only widens
-# that requirement to 2.13. Drop it once a release supporting tauri 2.13 is published.
+# This copy supports Tauri 2.13 and scopes the debug bridge to workbench webviews.
 [patch.crates-io]
 tauri-plugin-mcp-bridge = { path = "vendor/tauri-plugin-mcp-bridge" }

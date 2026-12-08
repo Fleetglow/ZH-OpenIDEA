@@ -64,19 +64,18 @@ test("Updates shows check status and keeps manual checks available when automati
   await expect(dialog.getByText("Never", { exact: true })).toBeVisible();
   const automatic = dialog.getByRole("checkbox", { name: "Check for updates automatically" });
   const channel = dialog.getByRole("button", { name: "Update channel", exact: true });
-  const source = dialog.getByRole("button", { name: "Update source", exact: true });
+  await expect(dialog.getByRole("button", { name: "Update source", exact: true })).toHaveCount(0);
   const check = dialog.getByRole("button", { name: "Check Now", exact: true });
   const checked = dialog.getByText("Never", { exact: true });
   const whatsNew = dialog.getByRole("checkbox", { name: "Show What's New after an update", exact: true });
   for (const width of [1120, 580, 520]) {
     await page.setViewportSize({ width, height: 680 });
-    const [automaticBox, channelBox, sourceBox, checkBox, statusBox, whatsNewBox] = await Promise.all(
-      [automatic, channel, source, check, checked, whatsNew].map((item) => item.boundingBox()),
+    const [automaticBox, channelBox, checkBox, statusBox, whatsNewBox] = await Promise.all(
+      [automatic, channel, check, checked, whatsNew].map((item) => item.boundingBox()),
     );
-    if (!automaticBox || !channelBox || !sourceBox || !checkBox || !statusBox || !whatsNewBox)
+    if (!automaticBox || !channelBox || !checkBox || !statusBox || !whatsNewBox)
       throw new Error("Missing Updates controls");
-    expect(checkBox.y).toBeGreaterThan(sourceBox.y + sourceBox.height);
-    expect(sourceBox.y).toBeGreaterThan(channelBox.y + channelBox.height);
+    expect(checkBox.y).toBeGreaterThan(channelBox.y + channelBox.height);
     expect(channelBox.y).toBeGreaterThan(automaticBox.y + automaticBox.height);
     expect(whatsNewBox.y).toBeGreaterThan(checkBox.y + checkBox.height);
     expect(statusBox.x).toBeGreaterThan(checkBox.x + checkBox.width);
@@ -85,12 +84,8 @@ test("Updates shows check status and keeps manual checks available when automati
   }
   await expect(automatic).toBeChecked();
   await automatic.uncheck();
-  await expect(source).toBeEnabled();
-  await source.click();
-  await page.getByRole("option", { name: "CNB (China mirror)", exact: true }).click();
   await dialog.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(automatic).not.toBeChecked();
-  await expect(source).toHaveText("CNB (China mirror)");
   await check.click();
   await expect(page.locator("body")).toHaveAttribute("data-update-checked", "true");
 });
@@ -107,7 +102,7 @@ test("builds without update endpoints hide Updates from settings and search", as
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("treeitem", { name: "Updates", exact: true })).toHaveCount(0);
-  await expect(dialog.getByText("Update source", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("Update channel", { exact: true })).toHaveCount(0);
   await dialog.getByRole("textbox", { name: "Search settings" }).fill("update");
   await expect(dialog.getByRole("treeitem", { name: "Updates", exact: true })).toHaveCount(0);
 });

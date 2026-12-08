@@ -55,7 +55,7 @@ it.each(["v0.1.42", "v0.1.57-nightly.20261201"])(
           },
         },
       },
-      { repo: { owner: "l0ng-ai", repo: "openidea" } },
+      { repo: { owner: "Fleetglow", repo: "ZH-OpenIDEA" } },
       { notice: vi.fn(), info: vi.fn(), setFailed: failed },
     );
     expect(failed).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ it.each(["v0.1.42", "v0.1.57-nightly.20261201"])(
       const sig = assets.find((a) => a.name === `${name}.sig`)!;
       expect(manifest.platforms[`windows-${arch}-portable`]).toEqual({
         signature: `signature-${sig.id}`,
-        url: `https://github.com/l0ng-ai/openidea/releases/download/${tag}/${name}`,
+        url: `https://github.com/Fleetglow/ZH-OpenIDEA/releases/download/${tag}/${name}`,
       });
       expect(manifest.platforms[`windows-${arch}`].url).toContain("_en-US.msi");
       expect(manifest.platforms[`windows-${arch}-nsis`].url).toContain("-setup.exe");

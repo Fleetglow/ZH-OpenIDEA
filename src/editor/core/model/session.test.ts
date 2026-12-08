@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  closeTab,
   initialTabsState,
   moveTabToNewSplit,
   openTab,
@@ -58,6 +59,32 @@ describe("editor session", () => {
     expect(paths(r, p2!)).toEqual(["/p/d.ts"]);
     expect(r.activePane).toBe(p2);
     expect(r.layout).toMatchObject({ kind: "split", dir: "column" });
+  });
+
+  it.each([false, true])("keeps restored proportions when a missing file removes a pane (nested: %s)", (nested) => {
+    const pane = (path: string) => ({ kind: "pane", tabs: [{ path }], active: 0 });
+    const a = pane("/p/a.ts");
+    const b = pane("/p/b.ts");
+    const gone = pane("/p/gone.ts");
+    const saved = parseSession({
+      version: 1,
+      layout: {
+        kind: "split",
+        dir: "row",
+        children: nested ? [a, { kind: "split", dir: "column", children: [b, gone] }] : [a, b, gone],
+        sizes: nested ? [25, 75] : [25, 35, 40],
+      },
+    })!;
+    const restored = restoreTabsState(saved, fileKey);
+    const [left, right, missing] = paneIds(restored);
+    const missingTab = restored.panes[missing!]!.tabs[0]!;
+    const updated = closeTab(restored, missing!, missingTab.id);
+    expect(updated.layout).toMatchObject({ kind: "split" });
+    if (updated.layout.kind !== "split") throw new Error("Missing outer split");
+    const total = nested ? 100 : 60;
+    expect(Object.keys(updated.layout.sizes ?? {})).toEqual([left, right]);
+    expect(updated.layout.sizes?.[left!]).toBeCloseTo((25 / total) * 100);
+    expect(updated.layout.sizes?.[right!]).toBeCloseTo(((total - 25) / total) * 100);
   });
 
   it("remembers which file tabs are library sources", () => {

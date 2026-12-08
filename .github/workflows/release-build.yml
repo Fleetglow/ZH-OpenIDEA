@@ -101,6 +101,17 @@ jobs:
         run: |
           echo "updater=$([ -n "$UPDATER_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "apple=$([ -n "$APPLE_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Configure updater signing
+        if: steps.signing.outputs.updater == 'true'
+        shell: bash
+        env:
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+        run: |
+          if [ -z "$UPDATER_PUBLIC_KEY" ]; then
+            echo "::error::Set TAURI_SIGNING_PUBLIC_KEY to the public key for TAURI_SIGNING_PRIVATE_KEY"
+            exit 1
+          fi
+          node -e 'require("node:fs").writeFileSync("updater-release.json", JSON.stringify({ bundle: { createUpdaterArtifacts: true }, plugins: { updater: { pubkey: process.env.UPDATER_PUBLIC_KEY } } }))'
       - name: Build (signed)
         if: steps.signing.outputs.updater == 'true'
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
@@ -117,7 +128,7 @@ jobs:
         with:
           releaseId: ${{ inputs.release_id }}
           tagName: ${{ env.TAG }}
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --config updater-release.json
           # The parallel builds would race on one latest.json; `updater-manifest` writes it once.
           uploadUpdaterJson: false
       - name: Build (unsigned)

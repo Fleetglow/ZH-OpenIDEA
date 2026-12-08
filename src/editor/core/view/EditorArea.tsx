@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type FocusEvent,
   type ReactNode,
 } from "react";
@@ -82,7 +83,7 @@ import {
   type VirtualInputData,
 } from "../controller";
 import { useDocMeta } from "../model/document";
-import { MIN_SPLIT_SIZE, registerSplit } from "../splitSizes";
+import { MIN_SPLIT_SIZE, registerSplit, withSplitSizes } from "../splitSizes";
 import { inputDirty } from "../model/customDocuments";
 import { nodeId, type LayoutNode, type SplitEdge, type Tab } from "../model/tabs";
 import { dropZoneAt } from "@/ui/pointerDrag";
@@ -176,10 +177,32 @@ function SplitView({ node }: { node: Extract<LayoutNode, { kind: "split" }> }) {
       id={id}
       groupRef={group}
       elementRef={element}
+      style={
+        {
+          "--split-panel-min-total": `${node.children.length * MIN_SPLIT_SIZE}px`,
+          "--split-handle-count": node.children.length - 1,
+        } as CSSProperties
+      }
+      defaultLayout={node.sizes}
+      onLayoutChanged={(layout, meta) => {
+        useTabs.setState((state) => {
+          const resized = withSplitSizes(state.layout, id, meta.requestedLayout ?? layout);
+          return resized === state.layout ? state : { layout: resized };
+        });
+      }}
     >
       {node.children.map((child, i) => (
         <Fragment key={nodeId(child)}>
-          {i > 0 && <SplitHandle />}
+          {i > 0 && (
+            <SplitHandle
+              className={styles.splitHandle}
+              onPointerDown={(event) => {
+                // The splitter accepts the drag in its document capture handler. Capture here
+                // before the pointer can move into a separate native browser webview.
+                if (event.defaultPrevented) event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+            />
+          )}
           <SplitPanel id={nodeId(child)} minSize={MIN_SPLIT_SIZE}>
             <LayoutView node={child} />
           </SplitPanel>

@@ -6,6 +6,34 @@
 }
 .group {
   flex: 1;
+  container-type: size;
+}
+/* Reserve a native-webview gap, narrowing it to leave space for the panels to move. */
+.group > .splitHandle[aria-orientation="vertical"] {
+  width: clamp(
+    1px,
+    (100cqw - var(--split-panel-min-total) - var(--space-4)) / var(--split-handle-count),
+    var(--space-4)
+  );
+  background: linear-gradient(var(--split-line, var(--border)), var(--split-line, var(--border))) center / 1px 100%
+    no-repeat;
+}
+.group > .splitHandle[aria-orientation="horizontal"] {
+  height: clamp(
+    1px,
+    (100cqh - var(--split-panel-min-total) - var(--space-4)) / var(--split-handle-count),
+    var(--space-4)
+  );
+  background: linear-gradient(var(--split-line, var(--border)), var(--split-line, var(--border))) center / 100% 1px
+    no-repeat;
+}
+.group > .splitHandle[data-separator]::after {
+  display: none;
+}
+.splitHandle[data-separator="hover"],
+.splitHandle[data-separator="active"],
+.splitHandle:focus-visible {
+  --split-line: var(--border-strong);
 }
 .pane {
   flex: 1;

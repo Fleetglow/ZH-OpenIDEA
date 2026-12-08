@@ -195,7 +195,7 @@ jobs:
   # The China mirror the updater's CNB source reads; a failure here leaves the GitHub release as is.
   cnb-mirror:
     needs: publish
-    if: ${{ !inputs.nightly }}
+    if: ${{ github.repository == 'l0ng-ai/openidea' && !inputs.nightly }}
     uses: ./.github/workflows/cnb-mirror.yml
     with: { tag: "${{ inputs.tag || github.ref_name }}" }
     secrets: inherit
@@ -203,7 +203,7 @@ jobs:
   # The cask in l0ng-ai/homebrew-tap; skipped for prereleases and without HOMEBREW_TAP_DEPLOY_KEY.
   homebrew:
     needs: publish
-    if: ${{ !inputs.nightly }}
+    if: ${{ github.repository == 'l0ng-ai/openidea' && !inputs.nightly }}
     uses: ./.github/workflows/homebrew.yml
     with: { tag: "${{ inputs.tag || github.ref_name }}" }
     secrets: inherit

@@ -2,6 +2,7 @@
 
 use crate::menu::{self, MenuConfig, MenuState};
 use crate::state::AppState;
+use crate::windows::WorkbenchWindow;
 use crate::windows::{self, Launch, OpenOutcome, WindowsState};
 use ide_command::desktop_command;
 use ide_core::{IdeError, IdeResult, RequestId};
@@ -11,7 +12,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, State, WebviewWindow, Window};
+use tauri::{AppHandle, State, Window};
 
 /// Opens `path` in a new window (`new_window`) or tells the caller to open it
 /// itself (`current`). A project already open in some window is focused instead.
@@ -23,7 +24,7 @@ use tauri::{AppHandle, State, WebviewWindow, Window};
 #[specta::specta]
 pub async fn window_open_project(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     path: PathBuf,
     new_window: bool,
     files: Vec<PathBuf>,
@@ -46,7 +47,7 @@ pub async fn window_open_project(
 #[specta::specta]
 pub async fn window_open_files(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     files: Vec<PathBuf>,
 ) -> IdeResult<Vec<ide_core::IpcPath>> {
     Ok(windows::open_files_window(&app, window.label(), files))
@@ -73,7 +74,7 @@ pub async fn window_open_file_in_new_window(
 #[specta::specta]
 pub async fn window_open_remote(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     target: crate::remote_dev::RemoteTarget,
     path: String,
     new_window: bool,
@@ -103,7 +104,7 @@ pub async fn window_new(app: AppHandle) -> IdeResult<String> {
 #[specta::specta]
 pub async fn window_open_settings(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     page: Option<String>,
     new_projects: bool,
     background: Option<String>,
@@ -118,7 +119,7 @@ pub async fn window_open_settings(
 #[specta::specta]
 pub async fn window_open_comparison(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     comparison: windows::ComparisonLaunch,
     background: Option<String>,
 ) -> IdeResult<()> {
@@ -132,7 +133,7 @@ pub async fn window_open_comparison(
 #[specta::specta]
 pub async fn window_open_diff(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     diff: windows::DiffLaunch,
     background: Option<String>,
 ) -> IdeResult<()> {
@@ -146,7 +147,7 @@ pub async fn window_open_diff(
 #[specta::specta]
 pub async fn window_open_editor(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     editor: windows::EditorLaunch,
     background: Option<String>,
 ) -> IdeResult<()> {
@@ -160,7 +161,7 @@ pub async fn window_open_editor(
 #[specta::specta]
 pub async fn window_open_deployment(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     server: String,
     paths: Vec<PathBuf>,
     background: Option<String>,
@@ -175,7 +176,7 @@ pub async fn window_open_deployment(
 #[specta::specta]
 pub async fn window_open_new_project(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     background: Option<String>,
 ) -> IdeResult<()> {
     windows::open_new_project_window(&app, &window, background)
@@ -188,7 +189,7 @@ pub async fn window_open_new_project(
 #[specta::specta]
 pub async fn window_open_clone(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     url: Option<String>,
     background: Option<String>,
 ) -> IdeResult<()> {
@@ -200,7 +201,7 @@ pub async fn window_open_clone(
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub async fn window_open_connect(app: AppHandle, window: WebviewWindow, background: Option<String>) -> IdeResult<()> {
+pub async fn window_open_connect(app: AppHandle, window: WorkbenchWindow, background: Option<String>) -> IdeResult<()> {
     windows::open_connect_window(&app, &window, background)
 }
 
@@ -208,14 +209,14 @@ pub async fn window_open_connect(app: AppHandle, window: WebviewWindow, backgrou
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_cycle(app: AppHandle, window: WebviewWindow, forward: bool) {
+pub fn window_cycle(app: AppHandle, window: WorkbenchWindow, forward: bool) {
     windows::cycle(&app, window.label(), forward);
 }
 
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_toggle_fullscreen(window: WebviewWindow) -> IdeResult<bool> {
+pub fn window_toggle_fullscreen(window: WorkbenchWindow) -> IdeResult<bool> {
     crate::window_groups::toggle_fullscreen(&window)
 }
 
@@ -223,7 +224,7 @@ pub fn window_toggle_fullscreen(window: WebviewWindow) -> IdeResult<bool> {
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_toggle_zoom(window: WebviewWindow) -> IdeResult<bool> {
+pub fn window_toggle_zoom(window: WorkbenchWindow) -> IdeResult<bool> {
     crate::window_zoom::toggle(&window)
 }
 
@@ -234,7 +235,7 @@ pub fn window_toggle_zoom(window: WebviewWindow) -> IdeResult<bool> {
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_flash_taskbar(window: WebviewWindow, flash: bool) -> IdeResult<()> {
+pub fn window_flash_taskbar(window: WorkbenchWindow, flash: bool) -> IdeResult<()> {
     if flash && window.is_focused().unwrap_or(false) {
         return Ok(());
     }
@@ -247,7 +248,7 @@ pub fn window_flash_taskbar(window: WebviewWindow, flash: bool) -> IdeResult<()>
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_set_smooth_scrolling(window: WebviewWindow, enabled: bool) -> IdeResult<()> {
+pub fn window_set_smooth_scrolling(window: WorkbenchWindow, enabled: bool) -> IdeResult<()> {
     #[cfg(target_os = "linux")]
     #[allow(clippy::disallowed_methods)]
     window
@@ -262,7 +263,7 @@ pub fn window_set_smooth_scrolling(window: WebviewWindow, enabled: bool) -> IdeR
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_set_titlebar_height(window: WebviewWindow, height: f64) -> IdeResult<()> {
+pub fn window_set_titlebar_height(window: WorkbenchWindow, height: f64) -> IdeResult<()> {
     if !height.is_finite() || !(1.0..=1000.0).contains(&height) {
         return Err(IdeError::invalid("invalid title bar height"));
     }
@@ -277,7 +278,7 @@ pub fn window_set_titlebar_height(window: WebviewWindow, height: f64) -> IdeResu
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_take_launch(window: WebviewWindow, windows: State<'_, WindowsState>) -> Option<Launch> {
+pub fn window_take_launch(window: WorkbenchWindow, windows: State<'_, WindowsState>) -> Option<Launch> {
     windows.take_launch(window.label())
 }
 
@@ -298,7 +299,7 @@ pub struct SettingsWindowInit {
 #[specta::specta]
 pub fn window_take_settings_init(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     windows: State<'_, WindowsState>,
     state: State<'_, AppState>,
 ) -> SettingsWindowInit {
@@ -326,7 +327,7 @@ pub fn window_take_settings_init(
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_complete_launch(window: WebviewWindow, windows: State<'_, WindowsState>) -> IdeResult<()> {
+pub fn window_complete_launch(window: WorkbenchWindow, windows: State<'_, WindowsState>) -> IdeResult<()> {
     windows.complete_launch(window.label());
     Ok(())
 }
@@ -348,7 +349,7 @@ pub struct OpenProject {
 #[specta::specta]
 pub fn window_open_projects(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     state: State<'_, AppState>,
 ) -> IdeResult<Vec<OpenProject>> {
     Ok(windows::project_window_labels(&app)
@@ -376,7 +377,7 @@ pub fn window_open_projects(
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_is_fullscreen(window: WebviewWindow) -> bool {
+pub fn window_is_fullscreen(window: WorkbenchWindow) -> bool {
     window.is_fullscreen().unwrap_or(false)
 }
 
@@ -420,7 +421,7 @@ pub fn window_close_context(app: AppHandle, window: Window, windows: State<'_, W
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub async fn window_begin_prompt(app: AppHandle, window: WebviewWindow) -> bool {
+pub async fn window_begin_prompt(app: AppHandle, window: WorkbenchWindow) -> bool {
     crate::window_groups::begin_prompt(&app, &window).await
 }
 
@@ -437,7 +438,7 @@ pub fn window_end_prompt(app: AppHandle, window: Window) {
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub async fn window_ready_to_close(app: AppHandle, window: WebviewWindow) -> bool {
+pub async fn window_ready_to_close(app: AppHandle, window: WorkbenchWindow) -> bool {
     crate::window_groups::ready_to_close(&app, &window).await
 }
 
@@ -473,7 +474,7 @@ pub fn app_cancel_quit(app: AppHandle, window: Window, windows: State<'_, Window
 #[tauri::command]
 #[specta::specta]
 pub fn menu_configure(
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     app: AppHandle,
     menu_state: State<'_, MenuState>,
     state: State<'_, AppState>,
@@ -542,7 +543,7 @@ pub fn menu_set_remote_recent(
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn menu_set_disabled(window: WebviewWindow, app: AppHandle, menu_state: State<'_, MenuState>, ids: Vec<String>) {
+pub fn menu_set_disabled(window: WorkbenchWindow, app: AppHandle, menu_state: State<'_, MenuState>, ids: Vec<String>) {
     let source = window.label().to_owned();
     let focused = windows::target_window(&app).map(|w| w.label().to_owned()).unwrap_or_else(|| source.clone());
     let disabled = {
@@ -634,14 +635,18 @@ pub(crate) fn update_endpoint_env() -> Option<String> {
     std::env::var("OPENIDEA_UPDATE_ENDPOINT").ok().filter(|s| !s.trim().is_empty())
 }
 
-/// Whether an update endpoint is configured: `plugins.updater.endpoints` in
-/// tauri.conf.json, or the `OPENIDEA_UPDATE_ENDPOINT` environment variable. Empty by
-/// default, and "Check for Updates…" is hidden then.
+/// Updates require a signing public key and an endpoint, including when a local
+/// test overrides the endpoint with `OPENIDEA_UPDATE_ENDPOINT`.
 pub fn updates_configured<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
-    !config_endpoints(app).is_empty() || update_endpoint_env().is_some()
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|u| u.get("pubkey"))
+        .and_then(|key| key.as_str())
+        .is_some_and(|key| !key.trim().is_empty())
+        && (!config_endpoints(app).is_empty() || update_endpoint_env().is_some())
 }
-
-const CNB_ENDPOINT: &str = "https://cnb.cool/l0ng-ai/openidea/-/releases/latest/download/latest.json";
 
 fn config_endpoints<R: tauri::Runtime>(app: &AppHandle<R>) -> Vec<String> {
     app.config()
@@ -654,49 +659,33 @@ fn config_endpoints<R: tauri::Runtime>(app: &AppHandle<R>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The Stable channel's GitHub manifest, `plugins.updater.endpoints` of a stable build.
-const STABLE_ENDPOINT: &str = "https://github.com/l0ng-ai/openidea/releases/latest/download/latest.json";
+/// The Stable channel's manifest, `plugins.updater.endpoints` of a stable build.
+const STABLE_ENDPOINT: &str = "https://github.com/Fleetglow/ZH-OpenIDEA/releases/latest/download/latest.json";
 /// The Nightly channel's manifest, which `scripts/nightly-prepare.ts` writes into a nightly build.
-const NIGHTLY_ENDPOINT: &str = "https://github.com/l0ng-ai/openidea/releases/download/nightly/latest.json";
+const NIGHTLY_ENDPOINT: &str = "https://github.com/Fleetglow/ZH-OpenIDEA/releases/download/nightly/latest.json";
 
-/// The endpoints tried in order. The build's configured endpoint serves its own channel and
-/// the other channel's manifest is the official one. Stable tries `source` first and the other
-/// source when it fails or has no manifest; Nightly is on GitHub only, as the CNB mirror carries
-/// stable releases. Bundles of both channels are signed with one key, so any of them verifies.
-/// No configured endpoint (a build without updates) means no endpoint at all.
-fn source_endpoints(official: Vec<String>, channel: UpdateChannel, source: UpdateSource, version: &str) -> Vec<String> {
-    if official.is_empty() {
-        return official;
+fn channel_endpoints(configured: Vec<String>, channel: UpdateChannel, version: &str) -> Vec<String> {
+    if configured.is_empty() || channel == UpdateChannel::of_version(version) {
+        return configured;
     }
-    let github = if channel == UpdateChannel::of_version(version) {
-        official
-    } else {
-        vec![
-            match channel {
-                UpdateChannel::Stable => STABLE_ENDPOINT,
-                UpdateChannel::Nightly => NIGHTLY_ENDPOINT,
-            }
-            .to_string(),
-        ]
-    };
-    let mirror = vec![CNB_ENDPOINT.to_string()];
-    match (channel, source) {
-        (UpdateChannel::Nightly, _) => github,
-        (UpdateChannel::Stable, UpdateSource::Github) => [github, mirror].concat(),
-        (UpdateChannel::Stable, UpdateSource::Cnb) => [mirror, github].concat(),
-    }
+    vec![
+        match channel {
+            UpdateChannel::Stable => STABLE_ENDPOINT,
+            UpdateChannel::Nightly => NIGHTLY_ENDPOINT,
+        }
+        .to_owned(),
+    ]
 }
 
-/// `OPENIDEA_UPDATE_ENDPOINT` when set, which overrides both channels; else the endpoints of
-/// the configured channel and `source`.
-fn update_endpoints(app: &AppHandle, source: UpdateSource) -> Vec<String> {
+/// The saved update source is accepted by the existing commands for compatibility.
+/// Both values now use this repository's GitHub releases.
+fn update_endpoints(app: &AppHandle, _source: UpdateSource) -> Vec<String> {
     use tauri::Manager;
     match update_endpoint_env() {
         Some(url) => vec![url],
-        None => source_endpoints(
+        None => channel_endpoints(
             config_endpoints(app),
             crate::updates::configured_channel(&app.state::<AppState>()),
-            source,
             env!("CARGO_PKG_VERSION"),
         ),
     }
@@ -772,7 +761,7 @@ pub(crate) async fn check_update(app: &AppHandle, source: UpdateSource) -> IdeRe
 #[specta::specta]
 pub fn app_update_window_ready(
     app: AppHandle,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     ready: bool,
     system_locale: String,
 ) -> IdeResult<()> {
@@ -1053,59 +1042,23 @@ mod tests {
         );
     }
 
-    /// Channel × source × build: a build's configured endpoint serves its own channel, the
-    /// other channel uses the official manifest, and only Stable has the CNB mirror.
     #[test]
-    fn endpoints_follow_the_channel_and_source() {
+    fn both_update_channels_stay_in_the_fork() {
         use UpdateChannel::{Nightly, Stable};
-        use UpdateSource::{Cnb, Github};
-        let stable_build = "0.1.57";
-        let nightly_build = "0.1.58-nightly.20261203";
-        let stable = || vec![STABLE_ENDPOINT.to_string()];
-        let nightly = || vec![NIGHTLY_ENDPOINT.to_string()];
-        let cnb = CNB_ENDPOINT.to_string();
-        for (official, version, channel, source, expected) in [
-            (stable(), stable_build, Stable, Github, vec![STABLE_ENDPOINT.into(), cnb.clone()]),
-            (stable(), stable_build, Stable, Cnb, vec![cnb.clone(), STABLE_ENDPOINT.into()]),
-            (stable(), stable_build, Nightly, Github, nightly()),
-            (stable(), stable_build, Nightly, Cnb, nightly()),
-            (nightly(), nightly_build, Nightly, Github, nightly()),
-            (nightly(), nightly_build, Nightly, Cnb, nightly()),
-            (nightly(), nightly_build, Stable, Github, vec![STABLE_ENDPOINT.into(), cnb.clone()]),
-            (nightly(), nightly_build, Stable, Cnb, vec![cnb.clone(), STABLE_ENDPOINT.into()]),
-        ] {
-            assert_eq!(
-                source_endpoints(official, channel, source, version),
-                expected,
-                "{version} on {channel:?} via {source:?}"
-            );
-        }
-    }
-
-    /// A fork's own endpoint keeps serving its own channel.
-    #[test]
-    fn a_custom_endpoint_serves_the_builds_own_channel() {
-        let custom = vec!["https://updates.example.test/latest.json".to_string()];
-        assert_eq!(
-            source_endpoints(custom.clone(), UpdateChannel::Stable, UpdateSource::Github, "0.1.57")[0],
-            custom[0]
-        );
-        assert_eq!(
-            source_endpoints(custom.clone(), UpdateChannel::Nightly, UpdateSource::Github, "0.1.58-nightly.1"),
-            custom
-        );
-    }
-
-    /// A build without an update endpoint stays without one on either channel.
-    #[test]
-    fn builds_without_updates_get_no_endpoint() {
-        for channel in [UpdateChannel::Stable, UpdateChannel::Nightly] {
-            for source in [UpdateSource::Github, UpdateSource::Cnb] {
-                for version in ["0.1.57", "0.1.58-nightly.20261203"] {
-                    assert!(source_endpoints(Vec::new(), channel, source, version).is_empty());
-                }
+        for (configured, version) in [(STABLE_ENDPOINT, "0.1.57"), (NIGHTLY_ENDPOINT, "0.1.58-nightly.20261203")] {
+            for (channel, expected) in [(Stable, STABLE_ENDPOINT), (Nightly, NIGHTLY_ENDPOINT)] {
+                assert_eq!(channel_endpoints(vec![configured.to_owned()], channel, version), vec![expected]);
+                assert!(expected.starts_with("https://github.com/Fleetglow/ZH-OpenIDEA/releases/"));
+                assert!(channel_endpoints(Vec::new(), channel, version).is_empty());
             }
         }
+    }
+
+    #[test]
+    fn a_custom_endpoint_serves_the_builds_own_channel() {
+        let custom = vec!["https://updates.example.test/latest.json".to_owned()];
+        assert_eq!(channel_endpoints(custom.clone(), UpdateChannel::Stable, "0.1.57"), custom);
+        assert_eq!(channel_endpoints(custom.clone(), UpdateChannel::Nightly, "0.1.58-nightly.1"), custom);
     }
 
     /// The constants are the URLs the release and nightly scripts publish to.

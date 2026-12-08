@@ -10,23 +10,32 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const RELEASES: &str = "https://github.com/l0ng-ai/openidea/releases/download";
-/// The CNB copy of every published release (`cnb-mirror.yml`), the updater's other source.
+/// The CNB mirror of upstream releases.
 const CNB_RELEASES: &str = "https://cnb.cool/l0ng-ai/openidea/-/releases/download";
 
 /// Where [`fetch`] downloads a server from.
 #[derive(Clone, Debug, Default)]
 pub struct ReleaseSource {
-    /// Try the CNB mirror before GitHub (the app's update source is CNB).
+    /// An alternate GitHub release base, with no upstream mirror.
+    pub github_base: Option<&'static str>,
+    /// Try the CNB mirror before upstream GitHub.
     pub prefer_mirror: bool,
-    /// The updater's minisign public key (tauri.conf.json `plugins.updater.pubkey`). Releases
-    /// sign each server archive with the updater key, so a signed archive verifies whichever
-    /// source served it.
+    /// The public key used to verify signed server archives.
     pub updater_pubkey: Option<String>,
 }
 
 impl ReleaseSource {
-    fn bases(&self) -> [&'static str; 2] {
-        if self.prefer_mirror { [CNB_RELEASES, RELEASES] } else { [RELEASES, CNB_RELEASES] }
+    fn github_base(&self) -> &'static str {
+        self.github_base.unwrap_or(RELEASES)
+    }
+
+    fn bases(&self) -> impl Iterator<Item = &'static str> {
+        let bases = match (self.github_base, self.prefer_mirror) {
+            (Some(base), _) => [Some(base), None],
+            (None, true) => [Some(CNB_RELEASES), Some(RELEASES)],
+            (None, false) => [Some(RELEASES), Some(CNB_RELEASES)],
+        };
+        bases.into_iter().flatten()
     }
 }
 
@@ -65,7 +74,7 @@ pub fn fetch(
         return Err(IdeError::unavailable(format!("remote development does not support {os}-{arch} hosts")));
     }
     let name = asset_name(os, arch);
-    let url = format!("{RELEASES}/v{version}/{name}");
+    let url = format!("{}/v{version}/{name}", source.github_base());
     let dir = dest.parent().expect("cached path has a parent");
     std::fs::create_dir_all(dir)?;
     let staging = tempfile_dir(dir)?;
@@ -103,7 +112,7 @@ pub fn fetch(
 #[allow(clippy::too_many_arguments)]
 fn fetch_signed(
     http: &Http,
-    bases: [&str; 2],
+    bases: impl IntoIterator<Item = &'static str>,
     version: &str,
     name: &str,
     pubkey: &str,
@@ -228,9 +237,11 @@ mod tests {
     #[test]
     fn the_preferred_source_comes_first() {
         let github = ReleaseSource::default();
-        assert_eq!(github.bases(), [RELEASES, CNB_RELEASES]);
-        let cnb = ReleaseSource { prefer_mirror: true, updater_pubkey: None };
-        assert_eq!(cnb.bases(), [CNB_RELEASES, RELEASES]);
+        assert!(github.bases().eq([RELEASES, CNB_RELEASES]));
+        let cnb = ReleaseSource { prefer_mirror: true, ..ReleaseSource::default() };
+        assert!(cnb.bases().eq([CNB_RELEASES, RELEASES]));
+        let custom = ReleaseSource { github_base: Some("https://example.com/releases/download"), ..cnb };
+        assert!(custom.bases().eq([custom.github_base()]));
     }
 
     #[test]

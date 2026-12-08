@@ -5,7 +5,7 @@
  * opens the default browser, like IDEA's Run for HTML files. HTML files with
  * Django template tags offer the Django Template language.
  */
-import { registerActions } from "@/platform/actions";
+import { executeAction, registerActions } from "@/platform/actions";
 import { getContext } from "@/platform/context";
 import { onFileTypesChange } from "@/platform/fileTypes";
 import { onIdeEvent } from "@/platform/ipc";
@@ -14,10 +14,15 @@ import { lazyComponent, type MenuItem } from "@/ui";
 import {
   maybeEditorService,
   registerEditorBanner,
+  registerEditorKind,
   registerMenuGroup,
+  registerMenuSlotItem,
   registerOverlay,
   registerTextEditorWrapper,
+  registerToolWindow,
+  toolWindowService,
   useTextEditorWrappers,
+  type EditorInput,
 } from "@/workbench/contributions";
 import { FileApiConfirmHost } from "./FileApiConfirmDialog";
 import { dropFileApiConfirm, enqueueFileApiConfirm, useFileApiConfirm } from "./fileApiConfirm";
@@ -35,6 +40,36 @@ import {
   useWebPreview,
 } from "./browsers";
 import { tx } from "@/platform/i18n";
+import {
+  closeBrowser,
+  forgetBrowserUrl,
+  TOOLWINDOW_KEY,
+  useBrowserSessions,
+  visit,
+  watchBrowserOwner,
+  watchBrowserNewTabs,
+} from "./browserSession";
+
+const BROWSER_KIND = "browser";
+
+let browserSeq = 0;
+/** A fresh editor tab for one browser session; keys never repeat. */
+function browserInput(): EditorInput {
+  return { kind: BROWSER_KIND, key: `browser:r${++browserSeq}-${Date.now().toString(36)}`, data: {} };
+}
+
+/** The tab label: the page's host once it opened, "Browser" while the address bar is empty. */
+function browserTabTitle(key: string): string {
+  const url = useBrowserSessions.getState()[key]?.location?.url;
+  if (url) {
+    try {
+      return new URL(url).host;
+    } catch {
+      /* a malformed address still labels the tab */
+    }
+  }
+  return tx("Browser");
+}
 
 interface OpenArg {
   path?: string;
@@ -87,9 +122,43 @@ export function activate(): () => void {
       enqueueFileApiConfirm({ id: e.id, source: e.source, path: e.path, line: e.line }),
     ),
     onIdeEvent("fileApiConfirmDone", (e) => dropFileApiConfirm(e.id)),
+    watchBrowserOwner(),
+    watchBrowserNewTabs((url) => void executeAction("web.newBrowserTab", url)),
     // Open tabs gain or lose the browser bar and preview when File Types change.
     onFileTypesChange(() => useTextEditorWrappers.setState((w) => ({ wrappers: new Map(w.wrappers) }))),
     registerEditorBanner(djangoTemplateBanner),
+    registerToolWindow({
+      id: "browser",
+      title: "Browser",
+      icon: "toolwindow-web",
+      anchor: "right",
+      order: 7,
+      stripe: "onUse",
+      sessionContent: true,
+      component: lazyComponent(() => import("./BrowserView").then((m) => m.BrowserView)),
+    }),
+    // Browser tabs in the editor area, beside the files (VS Code style).
+    registerEditorKind({
+      kind: BROWSER_KIND,
+      component: lazyComponent(() => import("./BrowserView").then((m) => m.BrowserEditor)),
+      title: (input) => browserTabTitle(input.key),
+      icon: () => "web",
+      // Tabs reopen with the project and load their last address again.
+      restorable: true,
+      singleton: true,
+      splitInput: () => browserInput(),
+      canNavigate: (_input, open) => open,
+      onClose: (input) => {
+        closeBrowser(input.key);
+        forgetBrowserUrl(input.key);
+      },
+    }),
+    registerMenuSlotItem("editor.title", {
+      action: "web.newBrowserTab",
+      label: "New Browser Tab",
+      icon: "plus",
+      when: "projectLocal",
+    }),
     registerEditorContribution({ id: "web.djangoContent", order: 57, extensions: djangoContentWatcher }),
     registerTextEditorWrapper({
       id: "web.html",
@@ -97,6 +166,34 @@ export function activate(): () => void {
       component: lazyComponent(() => import("./WebEditor").then((m) => m.WebEditor)),
     }),
     registerActions([
+      {
+        id: "web.openLocalBrowser",
+        title: "Open Browser",
+        category: "View",
+        icon: "web",
+        when: "projectLocal",
+        keywords: ["browser", "element", "inspect", "agent", "DOM", "CSS"],
+        run: async ({ arg }) => {
+          toolWindowService().show("browser", true);
+          if (typeof arg !== "string" || !URL.canParse(arg)) return;
+          await visit(TOOLWINDOW_KEY, arg);
+        },
+      },
+      {
+        id: "web.newBrowserTab",
+        title: "New Browser Tab",
+        category: "View",
+        icon: "plus",
+        when: "projectLocal",
+        keywords: ["browser", "tab", "web"],
+        run: async ({ arg }) => {
+          const editor = maybeEditorService();
+          if (!editor) return;
+          const input = browserInput();
+          await editor.openInput(input, { focus: true });
+          if (typeof arg === "string") await visit(input.key, arg);
+        },
+      },
       {
         id: "web.openInBrowser",
         title: "Open in Browser",

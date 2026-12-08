@@ -260,7 +260,7 @@ describe("views of a file outside its editor tab (#8168)", () => {
 
 describe("plain-text views of file contents", () => {
   const rule = (file: string, selector: string) => {
-    const css = readFileSync(file, "utf8");
+    const css = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
     const at = css.search(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`));
     if (at < 0) throw new Error(`${selector} not found in ${file}`);
     return css.slice(at, css.indexOf("}", at));

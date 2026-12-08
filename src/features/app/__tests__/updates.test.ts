@@ -35,7 +35,6 @@ const updateListeners = new Map<string, (event: { update: UpdateInfo }) => void>
 const appRestart = vi.fn(async () => null);
 const cancelRequest = vi.fn(async () => null);
 const appBuildInfo = vi.fn(async () => ({ version: "0.1.21" }));
-const settingsSet = vi.fn(async () => ({ status: "ok", data: { general: {}, appearance: {} } }));
 const undoRecord = vi.fn();
 const recordInstalledUpdate = vi.fn((_version: string, _notes: string | null) => undoRecord);
 
@@ -60,7 +59,6 @@ vi.mock("@/platform/ipc", async (orig) => {
       appRestart,
       cancelRequest,
       appBuildInfo,
-      settingsSet,
     },
   };
 });
@@ -210,23 +208,16 @@ describe("Install and Restart", () => {
     expect(undoRecord).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    ["a failed", "unavailable", "github", "CNB", "cnb"],
-    ["a failed", "unavailable", "cnb", "GitHub", "github"],
-    ["a cancelled (likely slow)", "cancelled", "cnb", "GitHub", "github"],
-  ])("offers %s download from %s again from the other source", async (_case, kind, from, label, to) => {
-    useProject.setState({ settings: { general: { updateSource: from }, appearance: {} } as unknown as Settings });
+  it.each(["unavailable", "cancelled"] as const)("retries %s downloads from GitHub", async (kind) => {
     const first = installUpdate("0.1.22");
     install.resolve({ status: "error", error: { kind, message: kind } });
     await first;
-    const action = notes.at(-1)!.actions!.at(-1)!;
-    expect(action.label).toBe(`Retry with ${label}`);
+    const actions = notes.at(-1)!.actions!;
+    expect(actions.map(({ label }) => label)).toEqual(["Retry"]);
 
     install = deferred();
-    action.run();
-    await tick();
-    expect(settingsSet).toHaveBeenCalledWith("global", "general.updateSource", JSON.stringify(to));
-    expect(appInstallUpdate.mock.calls.at(-1)![0]).toBe(to);
+    actions[0]!.run();
+    expect(appInstallUpdate.mock.calls.at(-1)![0]).toBe("github");
     install.resolve(ok(null));
     await tick();
   });
@@ -467,27 +458,18 @@ describe("updateSource", () => {
   const withSettings = (updateSource: string | undefined, locale: string | undefined) =>
     useProject.setState({ settings: { general: { updateSource }, appearance: { locale } } as unknown as Settings });
 
-  it.each([
-    ["auto", "zh", "cnb"],
-    ["auto", "zh-CN", "cnb"],
-    ["auto", "en", "github"],
-    ["auto", "ko", "github"],
-    [undefined, "zh", "cnb"],
-    ["github", "zh", "github"],
-    ["cnb", "en", "cnb"],
-    ["bogus", "en", "github"],
-  ])("%s with the %s UI uses %s", (setting, locale, expected) => {
-    withSettings(setting, locale);
-    expect(updateSource()).toBe(expected);
+  it.each(["auto", "cnb", "github", undefined])("uses GitHub with saved preference %s in Chinese", (setting) => {
+    withSettings(setting, "zh-CN");
+    expect(updateSource()).toBe("github");
   });
 
-  it("is passed to the check and the install", async () => {
-    withSettings("cnb", "en");
+  it("checks and installs from GitHub with a saved CNB preference", async () => {
+    withSettings("cnb", "zh-CN");
     void checkForUpdates();
-    expect(appCheckUpdate).toHaveBeenCalledWith("cnb");
+    expect(appCheckUpdate).toHaveBeenCalledWith("github");
     check.resolve(ok({ enabled: true, update: null }));
     void installUpdate("0.1.22");
-    expect(appInstallUpdate.mock.calls.at(-1)![0]).toBe("cnb");
+    expect(appInstallUpdate.mock.calls.at(-1)![0]).toBe("github");
     install.resolve(ok(null));
     await tick();
   });

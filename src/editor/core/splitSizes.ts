@@ -1,7 +1,4 @@
-/**
- * Maximize Editor / Normalize Splits (IDEA `MaximizeEditorInSplit`): the editor area
- * registers each split's panel group by its layout node id, so the sizes can be read and set.
- */
+/** Editor split sizes for session restore and Maximize Editor / Normalize Splits. */
 import { nodeId, splitPath, type LayoutNode } from "./model/tabs";
 
 /** The smallest size of an editor group in a split, in px (the panels' `minSize`). */
@@ -25,6 +22,18 @@ export function registerSplit(id: string, sizes: SplitSizes): () => void {
   return () => {
     if (splits.get(id) === sizes) splits.delete(id);
   };
+}
+
+/** Records sizes only when the mounted panels still match the split. */
+export function withSplitSizes(layout: LayoutNode, id: string, sizes: Record<string, number>): LayoutNode {
+  if (layout.kind === "pane") return layout;
+  if (layout.id === id) {
+    const ids = layout.children.map(nodeId);
+    if (Object.keys(sizes).length !== ids.length || !ids.every((child) => Number.isFinite(sizes[child]))) return layout;
+    return ids.every((child) => layout.sizes?.[child] === sizes[child]) ? layout : { ...layout, sizes };
+  }
+  const children = layout.children.map((child) => withSplitSizes(child, id, sizes));
+  return children.every((child, i) => child === layout.children[i]) ? layout : { ...layout, children };
 }
 
 /** Sets a split's sizes, unless its mounted panels aren't the split's children yet (the group would throw). */
