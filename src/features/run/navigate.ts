@@ -3,6 +3,7 @@ import { executeAction, getAction } from "@/platform/actions";
 import { call, commands, isTauri, nextRequestId } from "@/platform/ipc";
 import { openExternalUrl } from "@/platform/openUrl";
 import { useProject } from "@/platform/project";
+import { isRemoteWindow } from "@/platform/remote";
 import { isAbsolutePath, isSameOrInside } from "@/platform/paths";
 import { hostSupports } from "@/platform/hostCommands";
 import { editorService, notifications } from "@/workbench/contributions";
@@ -298,7 +299,7 @@ export function opensInLocalBrowser(url: string): boolean {
   if (
     !isTauri() ||
     !useProject.getState().project?.trusted ||
-    useRemote.getState().session ||
+    isRemoteWindow() ||
     !getAction("web.openLocalBrowser") ||
     !URL.canParse(url)
   )
