@@ -6,6 +6,7 @@ use crate::commands::window::{
     UpdateChannel, UpdateSource, check_update, update_endpoint_env, updater, updates_configured,
 };
 use crate::state::AppState;
+use crate::windows::WorkbenchWindows;
 use ide_core::updates::{UpdateCheck, UpdatePolicy};
 use ide_core::{CancellationToken, IdeError, IdeEvent, IdeResult};
 use parking_lot::Mutex;
@@ -302,7 +303,7 @@ fn announce_available(app: &AppHandle) {
     let live = crate::windows::project_window_labels(app);
     let owner = {
         let mut ready = state.updates.ready.lock();
-        ready.retain(|label| app.get_webview_window(label).is_some());
+        ready.retain(|label| app.workbench_window(label).is_some());
         ready_owner(focused.as_ref().map(|window| window.label()), &live, &ready)
     };
     let Some(owner) = owner else { return };

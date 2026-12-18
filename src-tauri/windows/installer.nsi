@@ -96,8 +96,8 @@ VIProductVersion "${VERSIONWITHBUILD}"
 VIAddVersionKey "ProductName" "${PRODUCTNAME}"
 VIAddVersionKey "FileDescription" "${PRODUCTNAME}"
 VIAddVersionKey "LegalCopyright" "${COPYRIGHT}"
-VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileVersion" "${VERSIONWITHBUILD}"
+VIAddVersionKey "ProductVersion" "${VERSIONWITHBUILD}"
 
 # additional plugins
 !addplugindir "${ADDITIONALPLUGINSPATH}"

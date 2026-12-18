@@ -4,6 +4,14 @@ fn main() {
         std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     let root = dunce::canonicalize(manifest_dir.parent().unwrap()).expect("worktree root");
     println!("cargo:rustc-env=OPENIDEA_WORKTREE_ROOT={}", root.display());
+    let release_file = manifest_dir.join("release-version.txt");
+    println!("cargo:rerun-if-changed={}", release_file.display());
+    let release = std::fs::read_to_string(release_file).expect("read public release version");
+    let (version, public) = release.trim().split_once(' ').expect("internal and public release versions");
+    let base = version.split_once('+').map_or(version, |(base, _)| base);
+    if base == env!("CARGO_PKG_VERSION") {
+        println!("cargo:rustc-env=OPENIDEA_RELEASE_VERSION={public}");
+    }
     // Windows (MSVC): link the Common-Controls v6 manifest into every binary of
     // this package, not only the app's resources, so test executables such as
     // `export_bindings` can load comctl32 and don't exit with

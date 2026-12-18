@@ -1,5 +1,8 @@
 //! Diagnostics for the memory indicator / performance overlay.
 
+#[cfg(target_os = "macos")]
+use crate::windows::WorkbenchWindows;
+
 use crate::state::AppState;
 use ide_command::desktop_command;
 use ide_core::IdeResult;
@@ -177,9 +180,8 @@ fn webview_detail(label: &str, remote: Option<(&str, &str)>, local: Option<&std:
 async fn webview_processes(app: &AppHandle, state: &AppState) -> Vec<MemoryRoot> {
     use std::collections::BTreeMap;
     use std::time::Duration;
-    use tauri::Manager;
     let mut pending = Vec::new();
-    for (label, w) in app.webview_windows() {
+    for (label, w) in app.workbench_windows() {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let sent = w.with_webview(move |view| {
             // SAFETY: runs on the main thread with the live WKWebView.

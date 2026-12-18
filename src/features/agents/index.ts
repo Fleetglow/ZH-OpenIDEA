@@ -21,6 +21,7 @@ import {
   provideAgentsService,
   registerAgentContextSource,
   registerEditorDropHandler,
+  provideAgentDraftAppender,
   registerEditorKind,
   registerMenuGroup,
   registerMenuSlotItem,
@@ -84,6 +85,7 @@ import { clearAgentTabFontZoom } from "./fontZoom";
 import {
   activeAgentTasks,
   agentIcon,
+  appendContextBlock,
   closeActiveTask,
   closeAndNewTask,
   connect,
@@ -212,6 +214,7 @@ export function activate(): () => void {
       if (s.settings?.agents?.newTaskApprovals !== prev.settings?.agents?.newTaskApprovals && s.project?.root)
         void refreshProviders();
     }),
+    provideAgentDraftAppender(appendContextBlock),
     registerToolWindow({
       id: TOOL_WINDOW,
       title: "Agents",

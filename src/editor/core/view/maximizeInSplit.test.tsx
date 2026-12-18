@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { useTabs } from "../controller";
-import type { Tab } from "../model/tabs";
+import { parseSession, restoreTabsState, serializeSession } from "../model/session";
+import { nodeId, type Tab } from "../model/tabs";
 import { isMaximizedInSplit, toggleMaximizedInSplit } from "../splitSizes";
 import { EditorAreaView } from "./EditorArea";
 
@@ -56,8 +57,8 @@ afterEach(() => {
 });
 
 /**
- * jsdom has no layout: every split group measures 1200 px and each panel its share of it, as set by
- * react-resizable-panels in `flex-grow`, so the library and the maximized check see real sizes.
+ * jsdom has no layout: each split has 1200 px available. During mount the library may
+ * measure weights before they total 100, so scale them by the sum of sibling weights.
  */
 function layOut() {
   const rect = (size: number) => ({
@@ -71,14 +72,18 @@ function layOut() {
     bottom: size,
   });
   const offset = function (this: HTMLElement) {
-    return this.hasAttribute("data-panel") ? (Number(this.style.flexGrow) / 100) * 1200 : 1200;
+    if (!this.hasAttribute("data-panel")) return 1200;
+    const panels = this.parentElement?.querySelectorAll<HTMLElement>(":scope > [data-panel]");
+    const weight = (el: HTMLElement) => Number(el.style.flexGrow || 1);
+    const total = [...(panels ?? [])].reduce((sum, el) => sum + weight(el), 0);
+    return (weight(this) / total) * 1200;
   };
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(offset);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(offset);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const el = this as HTMLElement;
     if (el.hasAttribute("data-separator")) return rect(0) as DOMRect;
-    if (el.hasAttribute("data-panel")) return rect((Number(el.style.flexGrow) / 100) * 1200) as DOMRect;
+    if (el.hasAttribute("data-panel")) return rect(offset.call(el)) as DOMRect;
     return rect(1200) as DOMRect;
   });
 }
@@ -113,6 +118,28 @@ describe("EditorArea › Maximize Editor / Normalize Splits", () => {
     expect([share("p2"), share("p3")]).toEqual(inner);
     expect(maximized("p1")).toBe(true);
     expect(maximized("p3")).toBe(false);
+  });
+
+  it("restores the sizes of nested splits when reopening an editor session", () => {
+    layOut();
+    const view = render(<EditorAreaView />);
+    toggle("p3");
+    expect(maximized("p3")).toBe(true);
+    const sizes = [share("p1"), share("inner"), share("p2"), share("p3")];
+    expect(sizes).toEqual([10, 90, 10, 90]);
+    const saved = serializeSession(useTabs.getState(), {});
+    view.unmount();
+
+    const session = parseSession(JSON.parse(JSON.stringify(saved)));
+    if (!session) throw new Error("Missing editor session");
+    const restored = restoreTabsState(session, (path) => path);
+    useTabs.setState(restored, true);
+    render(<EditorAreaView />);
+    const outer = restored.layout;
+    if (outer.kind !== "split") throw new Error("Missing outer split");
+    const [left, inner] = outer.children;
+    if (!left || inner?.kind !== "split") throw new Error("Missing nested split");
+    expect([left, inner, ...inner.children].map((child) => share(nodeId(child)))).toEqual(sizes);
   });
 
   it("forgets the splits once the editor area unmounts", () => {

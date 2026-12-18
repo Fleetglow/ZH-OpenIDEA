@@ -14615,5 +14615,17 @@
   "Filter Levels": "筛选级别",
   "Unity Console": "Unity 控制台",
   "Shows the Unity Editor Console output": "显示 Unity 编辑器的控制台输出",
-  "Shows the Unity Editor Console output in the Run tool window": "在“运行”工具窗口中显示 Unity 编辑器的控制台输出"
+  "Shows the Unity Editor Console output in the Run tool window": "在“运行”工具窗口中显示 Unity 编辑器的控制台输出",
+  "Open Browser": "打开浏览器",
+  "New Browser Tab": "新建浏览器标签页",
+  "Open in Browser Tool Window": "在浏览器工具窗口中打开",
+  "Page URL": "网页地址",
+  "Enter an HTTP or HTTPS URL and press Enter.": "输入 HTTP 或 HTTPS 网址并按 Enter。",
+  "The webpage closed": "网页已关闭",
+  "Inspect Element": "检查元素",
+  "Click an element to inspect it": "单击要检查的元素",
+  "Element inspection requires a trusted local project.": "检查元素需要受信任的本地项目。",
+  "Selected element": "选中的元素",
+  "Add to Agent Draft": "添加到智能体草稿",
+  "The agent composer is unavailable.": "智能体消息编辑器不可用。"
 }

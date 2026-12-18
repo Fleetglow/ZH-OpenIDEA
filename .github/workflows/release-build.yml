@@ -7,6 +7,8 @@ on:
     inputs:
       tag: { type: string, required: true }
       release_id: { type: string, required: true }
+      app_version: { type: string, required: true }
+      windows_only: { type: boolean, default: false }
 
 permissions:
   contents: read
@@ -51,25 +53,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS arm64
-            os: macos-latest
-            target: aarch64-apple-darwin
-          - name: macOS x64
-            os: macos-latest
-            target: x86_64-apple-darwin
-          - name: Linux x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-          - name: Linux arm64
-            os: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-          - name: Windows arm64
-            os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-          - name: Windows x64
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
+        include: >-
+          ${{ fromJSON(inputs.windows_only
+          && '[{"name":"Windows x64","os":"windows-latest","target":"x86_64-pc-windows-msvc"}]'
+          || '[{"name":"macOS arm64","os":"macos-latest","target":"aarch64-apple-darwin"},
+          {"name":"macOS x64","os":"macos-latest","target":"x86_64-apple-darwin"},
+          {"name":"Linux x64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"},
+          {"name":"Linux arm64","os":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu"},
+          {"name":"Windows arm64","os":"windows-11-arm","target":"aarch64-pc-windows-msvc"},
+          {"name":"Windows x64","os":"windows-latest","target":"x86_64-pc-windows-msvc"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,10 +108,32 @@ jobs:
         run: |
           echo "updater=$([ -n "$UPDATER_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "apple=$([ -n "$APPLE_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Configure updater signing
+        if: steps.signing.outputs.updater == 'true'
+        shell: bash
+        env:
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+        run: |
+          if [ -z "$UPDATER_PUBLIC_KEY" ]; then
+            echo "::error::Set TAURI_SIGNING_PUBLIC_KEY to the public key for TAURI_SIGNING_PRIVATE_KEY"
+            exit 1
+          fi
+          node -e 'require("node:fs").writeFileSync("updater-release.json", JSON.stringify({ bundle: { createUpdaterArtifacts: true }, plugins: { updater: { pubkey: process.env.UPDATER_PUBLIC_KEY } } }))'
+      - name: Check Windows asset names
+        id: names
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          APP_VERSION: ${{ inputs.app_version }}
+        run: |
+          if [[ "$APP_VERSION" == *+* && "${TAG#v}" != "$APP_VERSION" ]]; then
+            echo 'rename=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Compile for signing
         if: steps.signing.outputs.updater == 'true'
-        run: pnpm exec tauri build --no-bundle --target ${{ matrix.target }}
+        run: pnpm exec tauri build --no-bundle --target ${{ matrix.target }} --config updater-release.json
       - name: Bundle and sign
+        id: signed
         if: steps.signing.outputs.updater == 'true'
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
@@ -134,21 +148,42 @@ jobs:
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         with:
           tauriScript: bash .github/scripts/bundle-built-app.sh
-          releaseId: ${{ inputs.release_id }}
-          tagName: ${{ env.TAG }}
-          args: --target ${{ matrix.target }}
+          releaseId: ${{ steps.names.outputs.rename != 'true' && inputs.release_id || '' }}
+          args: --target ${{ matrix.target }} --config updater-release.json
           # The parallel builds would race on one latest.json; `updater-manifest` writes it once.
           uploadUpdaterJson: false
       - name: Build (unsigned)
+        id: unsigned
         if: steps.signing.outputs.updater != 'true'
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          releaseId: ${{ inputs.release_id }}
-          tagName: ${{ env.TAG }}
+          releaseId: ${{ steps.names.outputs.rename != 'true' && inputs.release_id || '' }}
           args: --target ${{ matrix.target }}
           uploadUpdaterJson: false
+      - name: Upload Windows installers with the public version
+        if: steps.names.outputs.rename == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ inputs.app_version }}
+          ARTIFACTS: ${{ steps.signed.outputs.artifactPaths || steps.unsigned.outputs.artifactPaths }}
+        run: |
+          $version = $env:TAG -replace '^v', ''
+          $dir = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/public-installers"
+          $uploads = @(foreach ($file in (ConvertFrom-Json -InputObject $env:ARTIFACTS)) {
+            $name = [IO.Path]::GetFileName($file)
+            if ($name -notmatch '\.(msi|exe)(\.sig)?$' -or -not $name.Contains("_$($env:APP_VERSION)_")) { continue }
+            $asset = Join-Path $dir $name.Replace("_$($env:APP_VERSION)_", "_$($version)_")
+            Copy-Item -LiteralPath $file -Destination $asset
+            $asset
+          })
+          if (-not ($uploads -match '\.msi$') -or -not ($uploads -match '\.exe$')) {
+            throw 'Expected MSI and NSIS installers named with the application version'
+          }
+          gh release upload $env:TAG @uploads --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # tauri-action notarizes the .app but not the DMG around it; notarize and
       # staple the DMG too, then replace the uploaded asset.
       - name: Notarize DMG
@@ -194,7 +229,7 @@ jobs:
           gh release upload $env:TAG $asset "$asset.sha256" --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            pnpm exec tauri signer sign --app-version $version $asset
+            pnpm exec tauri signer sign --app-version "${{ inputs.app_version }}" $asset
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             gh release upload $env:TAG "$asset.sig" --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -204,6 +239,7 @@ jobs:
   # app downloads the one for the host (ide-tools `server`) and installs it over SSH.
   # Linux builds are static (musl), so they run whatever the host's glibc.
   server:
+    if: ${{ !inputs.windows_only }}
     permissions:
       contents: write
     name: Server (${{ matrix.os }}-${{ matrix.arch }})
@@ -246,6 +282,7 @@ jobs:
   # server from the CNB mirror as it does from GitHub (ide-tools `server::fetch`). Only this job
   # gets the key; without it the archives keep only their .sha256.
   server-signatures:
+    if: ${{ !inputs.windows_only }}
     permissions:
       contents: write
     needs: server
@@ -292,6 +329,8 @@ jobs:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           RELEASE_ID: ${{ inputs.release_id }}
+          APP_VERSION: ${{ inputs.app_version }}
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -310,6 +349,7 @@ jobs:
               [msi, [`windows-${arch}`, `windows-${arch}-msi`]],
               [nsis, [`windows-${arch}-nsis`]],
             ];
+            const windowsOnly = process.env.WINDOWS_ONLY === "true";
             const kinds = [
               [/_aarch64\.AppImage$/, ["linux-aarch64", "linux-aarch64-appimage"]],
               [/_arm64\.deb$/, ["linux-aarch64-deb"]],
@@ -323,7 +363,7 @@ jobs:
               ...windows("x86_64", /_x64_en-US\.msi$/, /_x64-setup\.exe$/),
               [/_windows_arm64_portable\.zip$/, ["windows-aarch64-portable"]],
               [/_windows_x64_portable\.zip$/, ["windows-x86_64-portable"]],
-            ];
+            ].filter(([, keys]) => !windowsOnly || keys[0].startsWith("windows-x86_64"));
             const platforms = {};
             for (const sig of sigs) {
               const bundle = sig.name.slice(0, -".sig".length);
@@ -380,8 +420,9 @@ jobs:
             const translations = Object.fromEntries(
               Object.entries(translated).filter(([, text]) => text).map(([lang, text]) => [`notes.${lang}`, text]),
             );
+            // Tauri compares the internal app version. Download URLs use the public tag.
             const manifest = {
-              version: tag.replace(/^v/, ""), notes, ...translations, pub_date: new Date().toISOString(), platforms,
+              version: process.env.APP_VERSION, notes, ...translations, pub_date: new Date().toISOString(), platforms,
             };
             const old = assets.find((a) => a.name === "latest.json");
             if (old) await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: old.id });

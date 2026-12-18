@@ -12,6 +12,7 @@
 //! hosts a second set made by `standardWindowButton:forStyleMask:` (the buttons IntelliJ's runtime
 //! uses) in the slot the page keeps, and hides the menu-bar strip (#4746).
 
+use crate::windows::WorkbenchWindows;
 use objc2::{
     MainThreadMarker, msg_send,
     rc::{Retained, Weak},
@@ -506,7 +507,7 @@ fn track(window: &NSWindow, app: &tauri::AppHandle, label: &str) -> Tracked {
                     if own
                         && !zoomed
                         && crate::macos::selecting_tab()
-                        && let Some(window) = app.get_webview_window(&label)
+                        && let Some(window) = app.workbench_window(&label)
                     {
                         let _ = window.unmaximize();
                     }

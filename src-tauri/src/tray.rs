@@ -1,5 +1,6 @@
 //! Windows and Linux: the tray icon shown while the app keeps running without project
 //! windows (the web server, local automations). macOS keeps its Dock icon instead.
+use crate::windows::WorkbenchWindows;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
@@ -90,7 +91,7 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
 /// Brings a project window back to the front, or starts a new one when none is left.
 fn open_app(app: &AppHandle) {
     if let Some(label) = crate::windows::project_window_labels(app).last()
-        && let Some(window) = app.get_webview_window(label)
+        && let Some(window) = app.workbench_window(label)
     {
         crate::windows::focus(&window);
         return;

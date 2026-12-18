@@ -7790,5 +7790,17 @@
   "Filter Levels": "Filter Levels",
   "Unity Console": "Unity Console",
   "Shows the Unity Editor Console output": "Shows the Unity Editor Console output",
-  "Shows the Unity Editor Console output in the Run tool window": "Shows the Unity Editor Console output in the Run tool window"
+  "Shows the Unity Editor Console output in the Run tool window": "Shows the Unity Editor Console output in the Run tool window",
+  "Open Browser": "Open Browser",
+  "New Browser Tab": "New Browser Tab",
+  "Open in Browser Tool Window": "Open in Browser Tool Window",
+  "Page URL": "Page URL",
+  "Enter an HTTP or HTTPS URL and press Enter.": "Enter an HTTP or HTTPS URL and press Enter.",
+  "The webpage closed": "The webpage closed",
+  "Inspect Element": "Inspect Element",
+  "Click an element to inspect it": "Click an element to inspect it",
+  "Element inspection requires a trusted local project.": "Element inspection requires a trusted local project.",
+  "Selected element": "Selected element",
+  "Add to Agent Draft": "Add to Agent Draft",
+  "The agent composer is unavailable.": "The agent composer is unavailable."
 }

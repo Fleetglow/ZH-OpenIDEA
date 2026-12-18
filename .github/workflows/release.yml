@@ -7,12 +7,17 @@ on:
       tag:
         description: "Tag to release (e.g. v0.1.0); must already exist"
         required: true
+      windows_only:
+        description: "Build and publish only Windows x64 desktop bundles"
+        type: boolean
+        default: false
   # nightly.yml: a nightly is a prerelease whose notes start at the previous nightly, without the
   # plugin index, the CNB mirror or the Homebrew cask.
   workflow_call:
     inputs:
       tag: { type: string, required: true }
       nightly: { type: boolean, default: false }
+      windows_only: { type: boolean, default: false }
 
 permissions:
   contents: read
@@ -36,19 +41,26 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.release.outputs.id }}
+      app_version: ${{ steps.version.outputs.app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ env.TAG }}", persist-credentials: false }
-      - name: Tag matches app version
+      - name: Tag matches release version
+        id: version
         run: |
-          app="v$(jq -r .version src-tauri/tauri.conf.json)"
-          if [ "$app" != "$TAG" ]; then
-            echo "::error::tag $TAG does not match tauri.conf.json version $app"
+          app="$(jq -r .version src-tauri/tauri.conf.json)"
+          read -r internal public < src-tauri/release-version.txt
+          version="$app"
+          if [ "$app" = "$internal" ]; then version="$public"; fi
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match release version $version"
             exit 1
           fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
       # A shipped plugin API is frozen: its WIT must be the snapshot api_frozen.rs checks later
       # versions against (plugins/README.md, "Evolving the plugin API").
       - name: Plugin API snapshot matches wit/
+        if: ${{ github.repository == 'l0ng-ai/openidea' && !inputs.windows_only }}
         run: |
           api() { sed -n 's/^package openidea:plugin@\(.*\);$/\1/p' "$1/plugin.wit"; }
           snapshot=sdk/rust/openidea-plugin/tests/api/released
@@ -60,6 +72,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           NIGHTLY: ${{ inputs.nightly == true }}
+          REBUILD: ${{ github.repository != 'l0ng-ai/openidea' && github.event_name == 'workflow_dispatch' && inputs.windows_only == true }}
         with:
           script: |
             const tag = process.env.TAG;
@@ -67,7 +80,9 @@ jobs:
             const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo });
             const existing = releases.find((r) => r.tag_name === tag);
             if (existing) {
-              if (!existing.draft) core.setFailed(`release ${tag} is already published`);
+              if (!existing.draft && process.env.REBUILD !== "true") {
+                core.setFailed(`release ${tag} is already published`);
+              }
               core.setOutput("id", existing.id);
               return;
             }
@@ -95,6 +110,8 @@ jobs:
     with:
       tag: ${{ inputs.tag || github.ref_name }}
       release_id: ${{ needs.create-release.outputs.release_id }}
+      app_version: ${{ needs.create-release.outputs.app_version }}
+      windows_only: ${{ github.repository != 'l0ng-ai/openidea' || inputs.windows_only == true }}
     secrets: inherit
 
   # The marketplace index released apps read
@@ -107,6 +124,7 @@ jobs:
   # openidea-plugin tool for Linux x64, which that workflow and the registry's
   # checks run.
   plugins:
+    if: ${{ github.repository == 'l0ng-ai/openidea' && !inputs.windows_only }}
     permissions:
       contents: write
     needs: create-release
@@ -166,6 +184,10 @@ jobs:
     permissions:
       contents: write
     needs: [create-release, binaries, plugins]
+    if: >-
+      ${{ !cancelled() && needs.create-release.result == 'success' && needs.binaries.result == 'success'
+          && (needs.plugins.result == 'success'
+            || ((github.repository != 'l0ng-ai/openidea' || inputs.windows_only == true) && needs.plugins.result == 'skipped')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -180,7 +202,7 @@ jobs:
   # The China mirror the updater's CNB source reads; a failure here leaves the GitHub release as is.
   cnb-mirror:
     needs: publish
-    if: ${{ !inputs.nightly }}
+    if: ${{ github.repository == 'l0ng-ai/openidea' && !inputs.nightly && !inputs.windows_only }}
     uses: ./.github/workflows/cnb-mirror.yml
     with: { tag: "${{ inputs.tag || github.ref_name }}" }
     secrets: inherit
@@ -188,7 +210,7 @@ jobs:
   # The cask in l0ng-ai/homebrew-tap; skipped for prereleases and without HOMEBREW_TAP_DEPLOY_KEY.
   homebrew:
     needs: publish
-    if: ${{ !inputs.nightly }}
+    if: ${{ github.repository == 'l0ng-ai/openidea' && !inputs.nightly && !inputs.windows_only }}
     uses: ./.github/workflows/homebrew.yml
     with: { tag: "${{ inputs.tag || github.ref_name }}" }
     secrets: inherit

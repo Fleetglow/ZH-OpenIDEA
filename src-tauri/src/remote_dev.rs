@@ -848,14 +848,9 @@ fn server_release_source(state: &AppState) -> ide_tools::server::ReleaseSource {
     }
 }
 
-/// `plugins.updater.pubkey` from tauri.conf.json.
+/// Public verification key for upstream releases of the remote server.
 fn updater_pubkey() -> Option<String> {
-    static KEY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    KEY.get_or_init(|| {
-        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).ok()?;
-        config.pointer("/plugins/updater/pubkey")?.as_str().map(str::to_owned).filter(|k| !k.is_empty())
-    })
-    .clone()
+    Some(include_str!("../upstream-server.pub").trim().to_owned())
 }
 
 /// The release build of the server for `os`/`arch`, downloaded once into the data dir.
@@ -2743,9 +2738,9 @@ mod tests {
     }
 
     #[test]
-    fn servers_verify_against_the_updater_key_from_the_app_config() {
+    fn servers_verify_against_the_upstream_release_key() {
         use base64::Engine as _;
-        let key = updater_pubkey().expect("tauri.conf.json has plugins.updater.pubkey");
+        let key = updater_pubkey().expect("upstream remote server public key");
         let text = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(key).unwrap()).unwrap();
         assert!(text.starts_with("untrusted comment: minisign public key"), "{text}");
     }

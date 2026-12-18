@@ -1,6 +1,7 @@
 /**
- * Prepares the release commit: `pnpm release:prepare 0.1.38` sets the app version in
- * Cargo.toml, package.json and src-tauri/tauri.conf.json, refreshes Cargo.lock, and,
+ * `pnpm release:prepare 0.1.58.2` prepares the public release version. Cargo and npm
+ * keep the upstream base version, and Tauri encodes the fourth number as build metadata.
+ * On an upstream version change, this refreshes Cargo.lock. It also,
  * when wit/ carries a newer plugin API than the released snapshot, copies wit/*.wit
  * over sdk/rust/openidea-plugin/tests/api/released/ (the release workflow refuses a
  * tag whose wit/ and snapshot versions differ). Commit the result as `chore: v<version>`.
@@ -19,9 +20,17 @@ export function parseVersion(arg: string | undefined): string {
   return version;
 }
 
+export function releaseVersions(arg: string | undefined) {
+  const version = arg?.replace(/^v/, "");
+  const match = /^((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\.([1-9]\d{0,4})$/.exec(version ?? "");
+  if (!match || Number(match[2]) > 65535) throw new Error(`expected a version like 0.1.58.1, got ${arg}`);
+  const [, base, revision] = match;
+  return { base: base!, app: `${base}+${revision}`, public: version! };
+}
+
 function compare(a: string, b: string): number {
   const [x, y] = [a, b].map((v) => v.split(".").map(Number));
-  for (let i = 0; i < 3; i++) if (x![i] !== y![i]) return x![i]! - y![i]!;
+  for (let i = 0; i < 4; i++) if (x![i] !== y![i]) return x![i]! - y![i]!;
   return 0;
 }
 
@@ -84,16 +93,23 @@ export function edit(path: string, change: (text: string) => string) {
 
 function main() {
   const root = fileURLToPath(new URL("..", import.meta.url));
-  const version = parseVersion(process.argv[2]);
-  const current = cargoVersion(readFileSync(join(root, "Cargo.toml"), "utf8"));
-  if (compare(version, current) <= 0) throw new Error(`${version} is not newer than the current ${current}`);
+  const version = releaseVersions(process.argv[2]);
+  const releaseFile = join(root, "src-tauri/release-version.txt");
+  const [, current] = readFileSync(releaseFile, "utf8").trim().split(" ");
+  if (!current || compare(version.public, current) <= 0) {
+    throw new Error(`${version.public} is not newer than the current ${current}`);
+  }
 
-  edit(join(root, "Cargo.toml"), (text) => setCargoVersion(text, version));
-  edit(join(root, "package.json"), (text) => setJsonVersion(text, version));
-  edit(join(root, "src-tauri/tauri.conf.json"), (text) => setJsonVersion(text, version));
-  const cargo = spawnSync("cargo", ["update", "--workspace"], { cwd: root, stdio: "inherit" });
-  if (cargo.status !== 0) throw new Error("cargo update --workspace failed");
-  console.log(`version ${current} -> ${version} (Cargo.toml, Cargo.lock, package.json, tauri.conf.json)`);
+  const cargoFile = join(root, "Cargo.toml");
+  if (version.base !== cargoVersion(readFileSync(cargoFile, "utf8"))) {
+    edit(cargoFile, (text) => setCargoVersion(text, version.base));
+    edit(join(root, "package.json"), (text) => setJsonVersion(text, version.base));
+    const cargo = spawnSync("cargo", ["update", "--workspace"], { cwd: root, stdio: "inherit" });
+    if (cargo.status !== 0) throw new Error("cargo update --workspace failed");
+  }
+  edit(join(root, "src-tauri/tauri.conf.json"), (text) => setJsonVersion(text, version.app));
+  writeFileSync(releaseFile, `${version.app} ${version.public}\n`);
+  console.log(`version ${current} -> ${version.public}`);
 
   const api = syncApiSnapshot(root);
   console.log(
@@ -101,7 +117,7 @@ function main() {
       ? `plugin API ${api.from} -> ${api.to}: copied wit/*.wit to ${SNAPSHOT}/`
       : `plugin API ${api.to}: unchanged since the last release`,
   );
-  console.log(`next: commit as "chore: v${version}", then tag v${version}`);
+  console.log(`next: commit the release changes, then tag v${version.public}`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

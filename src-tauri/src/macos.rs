@@ -1,5 +1,5 @@
 //! macOS project tabs: native window tab groups behind the page's own tab bar.
-use crate::windows::{Launch, WindowsState};
+use crate::windows::{Launch, WindowsState, WorkbenchWindows};
 use ide_core::{IdeError, IdeResult};
 use ide_workspace::window_groups::{TabbingPreference, WindowGroup, WindowGroups, should_group_new_project};
 use objc2::{
@@ -42,7 +42,7 @@ fn tabbing_preference(app: &AppHandle) -> IdeResult<TabbingPreference> {
 
 /// Capture before building the new window, which takes focus itself.
 pub fn new_project_tab_target(app: &AppHandle, launch: &Launch) -> IdeResult<Option<WebviewWindow>> {
-    let windows = app.webview_windows();
+    let windows = app.workbench_windows();
     let active = windows
         .values()
         .find(|w| w.is_focused().unwrap_or(false))
@@ -357,9 +357,9 @@ pub fn flush_deferred_joins(app: &AppHandle) {
         .with_borrow_mut(|queue| queue.take_ready(&state.groups.lock(), crate::titlebar::fullscreen_blocks_join));
     // Moving a tab can synchronously send more window notifications. Hold no locks or borrows.
     for (anchor, group) in ready {
-        let Some(anchor) = app.get_webview_window(&anchor) else { continue };
-        let Some(target) = app.get_webview_window(&group.selected) else { continue };
-        let members: Vec<_> = group.members.iter().filter_map(|label| app.get_webview_window(label)).collect();
+        let Some(anchor) = app.workbench_window(&anchor) else { continue };
+        let Some(target) = app.workbench_window(&group.selected) else { continue };
+        let members: Vec<_> = group.members.iter().filter_map(|label| app.workbench_window(label)).collect();
         if !shown_tab(&target, &members) {
             tracing::debug!(anchor = anchor.label(), target = target.label(), "resuming native tab join");
             switch_tab_group_now(&members, &anchor, &target);

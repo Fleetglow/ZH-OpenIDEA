@@ -9,7 +9,7 @@ use serde::Deserialize;
 use specta::Type;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{State, WebviewWindow};
+use tauri::{State, Window};
 
 /// Starts dragging `window` while the primary mouse button is still down; returns whether a drag began.
 ///
@@ -22,7 +22,7 @@ use tauri::{State, WebviewWindow};
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn window_start_drag(window: WebviewWindow) -> IdeResult<bool> {
+pub fn window_start_drag(window: Window) -> IdeResult<bool> {
     #[cfg(target_os = "macos")]
     if objc2_app_kit::NSEvent::pressedMouseButtons() & 1 == 0 {
         return Ok(false);
@@ -58,7 +58,7 @@ fn primary_mouse_button_down() -> bool {
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub async fn window_drag_files(window: WebviewWindow, paths: Vec<PathBuf>) -> IdeResult<bool> {
+pub async fn window_drag_files(window: Window, paths: Vec<PathBuf>) -> IdeResult<bool> {
     let paths = ide_drag_out::local_paths(paths)?;
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();
     let (done_tx, done_rx) = tokio::sync::oneshot::channel();
@@ -220,7 +220,7 @@ impl PromiseTransfer {
 #[tauri::command]
 #[specta::specta]
 pub async fn window_drag_remote_files(
-    window: WebviewWindow,
+    window: Window,
     state: State<'_, AppState>,
     source: RemoteDragSource,
     items: Vec<RemoteDragItem>,

@@ -1,12 +1,13 @@
 //! Logcat tool window: Android devices, iOS Simulators and their logs (`ide-android`).
 
 use crate::state::AppState;
+use crate::windows::WorkbenchWindow;
 use ide_android::{AndroidDebugTarget, AndroidDevice, AndroidRunTargets, BootedSimulator, LogcatLine};
 use ide_command::desktop_command;
 use ide_core::{IdeError, IdeResult, RequestId};
 use std::path::Path;
+use tauri::State;
 use tauri::ipc::Channel;
-use tauri::{State, WebviewWindow};
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> IdeResult<T> + Send + 'static) -> IdeResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| IdeError::internal(e.to_string()))?
@@ -47,7 +48,7 @@ pub async fn android_logcat(
 /// takes effect.
 async fn with_sdk<T: Send + 'static>(
     state: &AppState,
-    window: &WebviewWindow,
+    window: &WorkbenchWindow,
     f: impl FnOnce(Option<&Path>) -> IdeResult<T> + Send + 'static,
 ) -> IdeResult<T> {
     let project = state.project(window.label()).ok();
@@ -58,7 +59,7 @@ async fn with_sdk<T: Send + 'static>(
 #[desktop_command(trust = trusted)]
 #[tauri::command]
 #[specta::specta]
-pub async fn android_run_targets(state: State<'_, AppState>, window: WebviewWindow) -> IdeResult<AndroidRunTargets> {
+pub async fn android_run_targets(state: State<'_, AppState>, window: WorkbenchWindow) -> IdeResult<AndroidRunTargets> {
     with_sdk(&state, &window, ide_android::run_targets).await
 }
 
@@ -69,7 +70,7 @@ pub async fn android_run_targets(state: State<'_, AppState>, window: WebviewWind
 #[specta::specta]
 pub async fn android_launch_avd(
     state: State<'_, AppState>,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     avd: String,
     cold_boot: bool,
 ) -> IdeResult<()> {
@@ -88,7 +89,7 @@ pub async fn android_emulator_exit(avd: String) -> IdeResult<Option<String>> {
 #[desktop_command(trust = trusted)]
 #[tauri::command]
 #[specta::specta]
-pub async fn android_stop_emulator(state: State<'_, AppState>, window: WebviewWindow, serial: String) -> IdeResult<()> {
+pub async fn android_stop_emulator(state: State<'_, AppState>, window: WorkbenchWindow, serial: String) -> IdeResult<()> {
     with_sdk(&state, &window, move |sdk| ide_android::stop_emulator(sdk, &serial)).await
 }
 
@@ -99,7 +100,7 @@ pub async fn android_stop_emulator(state: State<'_, AppState>, window: WebviewWi
 #[specta::specta]
 pub async fn android_pair_wifi(
     state: State<'_, AppState>,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     pairing_address: String,
     code: String,
     address: String,
@@ -127,7 +128,7 @@ pub async fn android_uninstall(serial: String, application_id: String) -> IdeRes
 #[allow(clippy::too_many_arguments)]
 pub async fn android_debug_start(
     state: State<'_, AppState>,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     request: RequestId,
     serial: String,
     application_id: String,
@@ -152,7 +153,7 @@ pub async fn android_debug_start(
 #[specta::specta]
 pub async fn android_debug_stop(
     state: State<'_, AppState>,
-    window: WebviewWindow,
+    window: WorkbenchWindow,
     serial: String,
     application_id: String,
     port: u16,

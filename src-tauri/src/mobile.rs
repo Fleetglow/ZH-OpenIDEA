@@ -21,6 +21,7 @@
 use crate::commands::window::OpenProject;
 use crate::remote_dev::{Connection, MirroredEdit};
 use crate::remote_iroh::IrohHostInfo;
+use crate::windows::WorkbenchWindows;
 use crate::state::AppState;
 use ide_command::desktop_command;
 use ide_core::remote_settings::SshConfiguration;
@@ -489,7 +490,7 @@ async fn connect_on_desktop(
         if let Some(connected) = connected(&state, target, root) {
             return Ok(connected);
         }
-        if app.get_webview_window(&label).is_none() {
+        if app.workbench_window(&label).is_none() {
             return Err(IdeError::unavailable(format!("{location}: the window on {} was closed", desktop_name())));
         }
         if tokio::time::Instant::now() >= deadline {

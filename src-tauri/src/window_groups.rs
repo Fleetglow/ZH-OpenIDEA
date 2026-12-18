@@ -1,4 +1,6 @@
-//! Desktop adapter for application-drawn project tabs. Each member retains its WebView and services.
+﻿//! Desktop adapter for application-drawn project tabs. Each member retains its WebView and services.
+use crate::windows::WorkbenchWindows;
+
 use crate::{
     state::AppState,
     windows::{self, WindowsState},
@@ -40,7 +42,7 @@ pub fn in_same_group(app: &AppHandle, a: &str, b: &str) -> bool {
 /// Existing project window a new or ungrouped project window should join when
 /// `general.openProjectIn == "tab"`.
 pub fn merge_anchor(app: &AppHandle, exclude: Option<&str>) -> Option<WebviewWindow> {
-    let windows = app.webview_windows();
+    let windows = app.workbench_windows();
     let focused = windows
         .values()
         .find(|w| w.is_focused().unwrap_or(false))
@@ -185,7 +187,7 @@ pub fn current(app: &AppHandle, caller: &str) -> Vec<WindowTab> {
                     dormant: true,
                 });
             }
-            let window = app.get_webview_window(label)?;
+            let window = app.workbench_window(label)?;
             let (name, root, remote_host) = if let Some(c) = host.remote_dev.get(label) {
                 let loc = crate::remote_dev::remote_location(&c.target, &c.root);
                 (c.display_name.clone(), Some(PathBuf::from(loc).into()), Some(c.host.clone()))
@@ -238,10 +240,10 @@ pub fn focused(app: &AppHandle, label: &str) {
     // Held from reading the members to the update, so a merge cannot change the group in between.
     let mut groups = state.groups.lock();
     let Some(members) = groups.group(label).map(|g| g.members.clone()) else { return };
-    let members: Vec<_> = members.iter().filter_map(|m| app.get_webview_window(m)).collect();
+    let members: Vec<_> = members.iter().filter_map(|m| app.workbench_window(m)).collect();
     // A late focus of a tab `select` has already left is not the shown one; during a merge or
     // join the native group does not hold every member yet, and `select` still has to anchor it.
-    if !app.get_webview_window(label).is_some_and(|w| crate::macos::shown_tab(&w, &members)) {
+    if !app.workbench_window(label).is_some_and(|w| crate::macos::shown_tab(&w, &members)) {
         return;
     }
     let shown = groups.shown(label);
@@ -341,7 +343,7 @@ fn wake_dormant_in_place(
 ) -> IdeResult<Option<WebviewWindow>> {
     let state = app.state::<WindowsState>();
     let Some(dormant) = state.dormant(target) else {
-        return Ok(app.get_webview_window(target));
+        return Ok(app.workbench_window(target));
     };
     let Some(window) = windows::wake_dormant_window(app, &dormant.path, hidden)? else {
         return Ok(None);
@@ -386,7 +388,7 @@ fn wake_dormant_successor(app: &AppHandle, first: &str) -> Option<WebviewWindow>
             return None;
         }
         if !state.is_dormant(&current) {
-            return app.get_webview_window(&current);
+            return app.workbench_window(&current);
         }
         if !tried.insert(current.clone()) {
             match next_untried_dormant(&state, &current, &tried) {
@@ -416,7 +418,7 @@ fn wake_dormant_successor(app: &AppHandle, first: &str) -> Option<WebviewWindow>
                     }
                     Some(next_label) if state.is_dormant(&next_label) => {}
                     Some(next_label) if state.is_closing(&next_label) => return None,
-                    Some(next_label) => return app.get_webview_window(&next_label),
+                    Some(next_label) => return app.workbench_window(&next_label),
                     None => {}
                 }
                 match next_untried_dormant_in(&group_members, &state, &tried) {
@@ -458,7 +460,7 @@ fn select_returning_label(app: &AppHandle, caller: &str, target: &str) -> IdeRes
     } else {
         target.to_owned()
     };
-    let to = app.get_webview_window(&live_target).ok_or_else(|| IdeError::not_found("Window closed"))?;
+    let to = app.workbench_window(&live_target).ok_or_else(|| IdeError::not_found("Window closed"))?;
     let previous = state.groups.lock().select(caller, &live_target)?;
     #[cfg(target_os = "macos")]
     let result = native_select(app, &previous, &to);
@@ -472,7 +474,7 @@ fn select_returning_label(app: &AppHandle, caller: &str, target: &str) -> IdeRes
     if result.is_err() {
         let _ = state.groups.lock().select(caller, &previous.selected);
         #[cfg(target_os = "macos")]
-        if let Some(window) = app.get_webview_window(&previous.selected) {
+        if let Some(window) = app.workbench_window(&previous.selected) {
             let _ = native_select(app, &previous, &window);
         }
         #[cfg(not(target_os = "macos"))]
@@ -511,7 +513,7 @@ pub(crate) fn wake_dormant_by_path(
         .map(str::to_owned)
         .filter(|a| state.groups.lock().in_same_group(a, &dormant_label))
         .or(group_selected)
-        .filter(|l| app.get_webview_window(l).is_some())
+        .filter(|l| app.workbench_window(l).is_some())
     {
         (select_returning_label(app, &caller, &dormant_label)?, true)
     } else {
@@ -538,12 +540,12 @@ pub(crate) fn wake_dormant_by_path(
         join(app, &anchor, &live_label)?;
     } else if !used_select
         && files.is_empty()
-        && let Some(window) = app.get_webview_window(&live_label)
+        && let Some(window) = app.workbench_window(&live_label)
     {
         windows::focus(&window);
     }
     if !files.is_empty()
-        && let Some(window) = app.get_webview_window(&live_label)
+        && let Some(window) = app.workbench_window(&live_label)
     {
         windows::send_files(app, &window, files.to_vec());
     }
@@ -553,8 +555,8 @@ pub(crate) fn wake_dormant_by_path(
 /// Shows `to` as the selected tab of the group's native tab group.
 #[cfg(target_os = "macos")]
 fn native_select(app: &AppHandle, group: &Group, to: &WebviewWindow) -> IdeResult<()> {
-    let members = group.members.iter().filter_map(|m| app.get_webview_window(m)).collect();
-    let anchor = app.get_webview_window(&group.selected).unwrap_or_else(|| to.clone());
+    let members = group.members.iter().filter_map(|m| app.workbench_window(m)).collect();
+    let anchor = app.workbench_window(&group.selected).unwrap_or_else(|| to.clone());
     to.unminimize().map_err(|e| IdeError::internal(e.to_string()))?;
     crate::macos::sync_tab_group(members, &anchor, to).map_err(|e| IdeError::internal(e.to_string()))
 }
@@ -563,7 +565,7 @@ pub fn join(app: &AppHandle, anchor: &str, new_window: &str) -> IdeResult<()> {
     let state = app.state::<WindowsState>();
     let rollback = {
         let mut groups = state.groups.lock();
-        if app.get_webview_window(anchor).is_none() || app.get_webview_window(new_window).is_none() {
+        if app.workbench_window(anchor).is_none() || app.workbench_window(new_window).is_none() {
             tracing::debug!(anchor, new_window, "window group join failed: window closed");
             return Err(IdeError::not_found("Window closed"));
         }
@@ -628,7 +630,7 @@ pub async fn merge(app: &AppHandle, caller: &str) -> IdeResult<()> {
     // left over from a failed entry is neither, so it cannot hold Merge All up.
     #[cfg(target_os = "macos")]
     let leaving: Vec<_> = {
-        let windows: Vec<_> = members.iter().filter_map(|label| app.get_webview_window(label)).collect();
+        let windows: Vec<_> = members.iter().filter_map(|label| app.workbench_window(label)).collect();
         let states = crate::titlebar::fullscreen_states(&windows).map_err(|e| IdeError::internal(e.to_string()))?;
         windows
             .into_iter()
@@ -639,7 +641,7 @@ pub async fn merge(app: &AppHandle, caller: &str) -> IdeResult<()> {
     };
     // Native fullscreen puts each window in a separate Space; leave it before grouping.
     for label in &members {
-        if let Some(window) = app.get_webview_window(label) {
+        if let Some(window) = app.workbench_window(label) {
             window.set_fullscreen(false).map_err(|e| IdeError::internal(e.to_string()))?;
         }
     }
@@ -696,7 +698,7 @@ pub async fn merge(app: &AppHandle, caller: &str) -> IdeResult<()> {
     {
         let _ = &leftover_survivors;
         for label in &split_members {
-            if let Some(window) = app.get_webview_window(label) {
+            if let Some(window) = app.workbench_window(label) {
                 crate::macos::move_tab_to_new_window(&window).map_err(|e| IdeError::internal(e.to_string()))?;
             }
         }
@@ -705,9 +707,9 @@ pub async fn merge(app: &AppHandle, caller: &str) -> IdeResult<()> {
     {
         let _ = &split_members;
         for (label, replaced) in &leftover_survivors {
-            if let Some(window) = app.get_webview_window(label) {
+            if let Some(window) = app.workbench_window(label) {
                 #[cfg(windows)]
-                if let Some(from) = app.get_webview_window(replaced) {
+                if let Some(from) = app.workbench_window(replaced) {
                     frames::align_hidden_fullscreen(&from, &window);
                 }
                 #[cfg(not(windows))]
@@ -754,7 +756,7 @@ pub fn detach(app: &AppHandle, caller: &str) -> IdeResult<()> {
             other => other,
         };
         if let Some(next_label) = next
-            && let Some(next_win) = app.get_webview_window(&next_label)
+            && let Some(next_win) = app.workbench_window(&next_label)
             && state.groups.lock().group(next_win.label()).is_some()
         {
             let _ = select(app, next_win.label(), next_win.label());
@@ -767,7 +769,7 @@ pub fn detach(app: &AppHandle, caller: &str) -> IdeResult<()> {
     }
     #[cfg(target_os = "macos")]
     if state.groups.lock().group(caller).is_some()
-        && app.get_webview_window(caller).is_some_and(|w| crate::macos::fullscreen_in_background(&w))
+        && app.workbench_window(caller).is_some_and(|w| crate::macos::fullscreen_in_background(&w))
     {
         DEFERRED_DETACH.lock().push(caller.to_owned());
         return Ok(());
@@ -781,13 +783,13 @@ pub fn detach(app: &AppHandle, caller: &str) -> IdeResult<()> {
     } else {
         Some(next)
     };
-    let window = app.get_webview_window(caller);
+    let window = app.workbench_window(caller);
     // A tab moved out of a fullscreen group stays fullscreen in a Space of its own.
     #[cfg(target_os = "macos")]
     if let Some(window) = &window {
         crate::macos::move_tab_to_new_window(window).map_err(err)?;
     }
-    if let Some(next) = next.as_deref().and_then(|label| app.get_webview_window(label)) {
+    if let Some(next) = next.as_deref().and_then(|label| app.workbench_window(label)) {
         #[cfg(target_os = "macos")]
         if state.groups.lock().group(next.label()).is_some() {
             select(app, next.label(), next.label())?;
@@ -887,7 +889,7 @@ async fn wake_next_dormant(app: AppHandle, first: String, _guard: SuccessorWakeG
             }
             Some(next_label) if state.is_dormant(&next_label) => {}
             Some(next_label) => {
-                if let Some(window) = app.get_webview_window(&next_label) {
+                if let Some(window) = app.workbench_window(&next_label) {
                     windows::focus(&window);
                 }
                 return;
@@ -912,7 +914,7 @@ pub fn leave_on_project_close(app: &AppHandle, caller: &str) {
             let has_other_live = group
                 .members
                 .iter()
-                .any(|m| m != caller && !state.is_dormant(m) && app.get_webview_window(m).is_some());
+                .any(|m| m != caller && !state.is_dormant(m) && app.workbench_window(m).is_some());
             if !has_other_live {
                 for member in &group.members {
                     if member != caller && state.is_dormant(member) {
@@ -937,7 +939,7 @@ pub fn destroyed(app: &AppHandle, caller: &str) {
         let mut groups = state.groups.lock();
         if whole_window_close
             && let Some(group) = groups.group(caller).cloned()
-            && !group.members.iter().any(|m| m != caller && !state.is_dormant(m) && app.get_webview_window(m).is_some())
+            && !group.members.iter().any(|m| m != caller && !state.is_dormant(m) && app.workbench_window(m).is_some())
         {
             for member in &group.members {
                 if member != caller && state.is_dormant(member) {
@@ -981,7 +983,7 @@ pub fn destroyed(app: &AppHandle, caller: &str) {
     let more_closing = state.has_other_pending_closes(caller);
     if !state.quitting() {
         if let Some(keep) = batch_done_keep {
-            if let Some(window) = app.get_webview_window(&keep)
+            if let Some(window) = app.workbench_window(&keep)
                 && !window.is_focused().unwrap_or(false)
             {
                 windows::focus(&window);
@@ -990,7 +992,7 @@ pub fn destroyed(app: &AppHandle, caller: &str) {
             if state.is_dormant(next_label) {
                 let guard = SuccessorWakeGuard::new(app.clone());
                 tauri::async_runtime::spawn(wake_next_dormant(app.clone(), next_label.to_owned(), guard));
-            } else if let Some(window) = app.get_webview_window(next_label) {
+            } else if let Some(window) = app.workbench_window(next_label) {
                 windows::focus(&window);
             }
         }
@@ -1019,7 +1021,7 @@ pub fn close(app: &AppHandle, label: &str) -> IdeResult<()> {
         });
         return Ok(());
     }
-    let window = app.get_webview_window(label).ok_or_else(|| IdeError::not_found("Window closed"))?;
+    let window = app.workbench_window(label).ok_or_else(|| IdeError::not_found("Window closed"))?;
     state.mark_single_tab_close(label);
     let result = window.close().map_err(|err| IdeError::internal(err.to_string()));
     if result.is_err() {
@@ -1092,7 +1094,7 @@ pub fn close_tabs(app: &AppHandle, caller: &str, keep: &str, labels: Vec<String>
     }
     let targets: Vec<String> = members.into_iter().filter(|m| m != &live_keep && labels.contains(m)).collect();
     if targets.is_empty() {
-        if woken_keep && let Some(window) = app.get_webview_window(&live_keep) {
+        if woken_keep && let Some(window) = app.workbench_window(&live_keep) {
             windows::focus(&window);
         }
         return Ok(());
@@ -1120,7 +1122,7 @@ pub fn close_tabs(app: &AppHandle, caller: &str, keep: &str, labels: Vec<String>
                 let _ = persist(&app).await;
             });
         }
-        if woken_keep && let Some(window) = app.get_webview_window(&live_keep) {
+        if woken_keep && let Some(window) = app.workbench_window(&live_keep) {
             windows::focus(&window);
         }
         return Ok(());
@@ -1133,7 +1135,7 @@ pub fn close_tabs(app: &AppHandle, caller: &str, keep: &str, labels: Vec<String>
     }
     let mut any_sent = false;
     for label in live_targets {
-        if let Some(window) = app.get_webview_window(&label)
+        if let Some(window) = app.workbench_window(&label)
             && window.close().is_ok()
         {
             any_sent = true;
@@ -1146,7 +1148,7 @@ pub fn close_tabs(app: &AppHandle, caller: &str, keep: &str, labels: Vec<String>
     }
     if !any_sent {
         *state.tab_closes.lock() = None;
-        if let Some(window) = app.get_webview_window(&live_keep) {
+        if let Some(window) = app.workbench_window(&live_keep) {
             windows::focus(&window);
         }
     }
@@ -1230,7 +1232,7 @@ pub async fn ready_to_close(app: &AppHandle, window: &WebviewWindow) -> bool {
 
         let (cohort, keep_label) = close_cohort(app, &state, label);
         let any_undecided =
-            cohort.iter().any(|peer| peer != label && app.get_webview_window(peer).is_some() && !state.is_ready(peer));
+            cohort.iter().any(|peer| peer != label && app.workbench_window(peer).is_some() && !state.is_ready(peer));
 
         if !any_undecided {
             finish_cohort_visuals(app, &state, label, &cohort, keep_label.as_deref());
@@ -1310,7 +1312,7 @@ fn finish_cohort_visuals(
 ) {
     if state.quitting() {
         let to_hide = state.claim_hide(cohort);
-        let windows: Vec<_> = to_hide.into_iter().filter_map(|l| app.get_webview_window(&l)).collect();
+        let windows: Vec<_> = to_hide.into_iter().filter_map(|l| app.workbench_window(&l)).collect();
         windows::hide_windows(windows);
         return;
     }
@@ -1318,7 +1320,7 @@ fn finish_cohort_visuals(
     if let Some(group) = group_snapshot {
         let cohort_set: HashSet<&str> = cohort.iter().map(String::as_str).collect();
         let has_live_survivor =
-            group.members.iter().any(|m| !cohort_set.contains(m.as_str()) && app.get_webview_window(m).is_some());
+            group.members.iter().any(|m| !cohort_set.contains(m.as_str()) && app.workbench_window(m).is_some());
         let dormant_survivors: Vec<String> =
             group.members.iter().filter(|m| !cohort_set.contains(m.as_str()) && state.is_dormant(m)).cloned().collect();
         let whole_window_close = cohort.iter().all(|m| state.is_whole_window_close(m));
@@ -1356,37 +1358,37 @@ fn finish_cohort_visuals(
             let closing_live: Vec<String> = group
                 .members
                 .iter()
-                .filter(|m| cohort_set.contains(m.as_str()) && app.get_webview_window(m).is_some())
+                .filter(|m| cohort_set.contains(m.as_str()) && app.workbench_window(m).is_some())
                 .cloned()
                 .collect();
             let to_hide = state.claim_hide(&closing_live);
-            let windows: Vec<_> = to_hide.into_iter().filter_map(|l| app.get_webview_window(&l)).collect();
+            let windows: Vec<_> = to_hide.into_iter().filter_map(|l| app.workbench_window(&l)).collect();
             windows::hide_windows(windows);
         } else {
             let all_closing = group
                 .members
                 .iter()
-                .filter(|m| app.get_webview_window(m).is_some())
+                .filter(|m| app.workbench_window(m).is_some())
                 .all(|m| cohort_set.contains(m.as_str()));
             if all_closing {
                 let live_members: Vec<String> =
-                    group.members.iter().filter(|m| app.get_webview_window(m).is_some()).cloned().collect();
+                    group.members.iter().filter(|m| app.workbench_window(m).is_some()).cloned().collect();
                 let to_hide = state.claim_hide(&live_members);
-                let windows: Vec<_> = to_hide.into_iter().filter_map(|l| app.get_webview_window(&l)).collect();
+                let windows: Vec<_> = to_hide.into_iter().filter_map(|l| app.workbench_window(&l)).collect();
                 windows::hide_windows(windows);
             } else {
                 let survivor = keep_label.filter(|k| !cohort_set.contains(*k)).map(str::to_owned).or_else(|| {
                     group
                         .members
                         .iter()
-                        .find(|m| !cohort_set.contains(m.as_str()) && app.get_webview_window(m).is_some())
+                        .find(|m| !cohort_set.contains(m.as_str()) && app.workbench_window(m).is_some())
                         .cloned()
                 });
                 // Only switch tabs if the currently visible tab is one of the closing ones.
                 if cohort_set.contains(group.selected.as_str())
                     && let Some(survivor) = survivor
                     && !state.claim_hide(cohort).is_empty()
-                    && let Some(window) = app.get_webview_window(&survivor)
+                    && let Some(window) = app.workbench_window(&survivor)
                 {
                     windows::focus(&window);
                 }
@@ -1394,14 +1396,14 @@ fn finish_cohort_visuals(
         }
     } else {
         let to_hide = state.claim_hide(cohort);
-        let windows: Vec<_> = to_hide.into_iter().filter_map(|l| app.get_webview_window(&l)).collect();
+        let windows: Vec<_> = to_hide.into_iter().filter_map(|l| app.workbench_window(&l)).collect();
         windows::hide_windows(windows);
     }
 }
 
 /// Window labels in creation order: `main`, then `project-1`, `project-2`, ….
 fn labels_in_order(app: &AppHandle) -> Vec<String> {
-    let mut labels: Vec<String> = app.webview_windows().into_keys().collect();
+    let mut labels: Vec<String> = app.workbench_windows().into_keys().collect();
     labels.sort_by_key(|l| (l != "main", l.rsplit('-').next().and_then(|n| n.parse::<u32>().ok()), l.clone()));
     labels
 }
@@ -1549,7 +1551,7 @@ pub async fn restore(app: &AppHandle, caller: &str) -> IdeResult<()> {
             group
                 .members
                 .iter()
-                .find(|m| !state.is_dormant(m) && app.get_webview_window(m).is_some())
+                .find(|m| !state.is_dormant(m) && app.workbench_window(m).is_some())
                 .cloned()
                 .unwrap_or_else(|| caller.to_owned())
         } else {

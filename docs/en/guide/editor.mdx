@@ -5,6 +5,14 @@ description: "Carets and selections, line editing, the clipboard history, foldin
 
 The editor follows IntelliJ IDEA's behaviour and default keymap. Shortcuts below are the defaults of the **macOS** keymap on macOS and the **Windows** keymap on Windows and Linux; you can change any of them in **Settings › Keymap** (see [Keymaps](/en/guide/keymap)). Every command is also available from **Find Action** (`⇧⌘A` / `Ctrl+Shift+A`).
 
+## Built-in browser
+
+In a trusted local project, use **Find Action › Open Browser**, or choose **+** in the editor tab bar to create a browser tab. Enter a local or external HTTP or HTTPS URL and press **Enter**. Links can navigate across sites; **Back**, **Forward**, and **Reload** operate on the current page. Links requesting a new window open in a new browser tab. Hiding the panel preserves the page and its history; **Close** ends the session. Browser tabs restore their last URL when the project reopens.
+
+Clicking a URL in a Run or Debug console still opens it in the external browser. To open a localhost URL in the panel instead, right-click it and choose **Open in Browser Tool Window**.
+
+Choose **Inspect Element**, then click an element in the page. Review its selector, opening tag and styles before choosing **Add to Agent Draft**. This appends to the draft without sending it. Press **Escape** in the page to return to normal browsing without selecting anything.
+
 ## Carets and selections
 
 | Action                                   | macOS      | Windows / Linux    |

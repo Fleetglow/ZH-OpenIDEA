@@ -10,7 +10,7 @@ use ide_command::desktop_command;
 use ide_core::{IdeError, IdeResult};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Window};
 
 /// One installed keyboard layout, identified by the Win32 HKL pointer value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -140,7 +140,7 @@ pub async fn input_method_layouts() -> IdeResult<Vec<InputMethodLayout>> {
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub async fn input_method_state(app: AppHandle, window: WebviewWindow) -> IdeResult<InputMethodState> {
+pub async fn input_method_state(app: AppHandle, window: Window) -> IdeResult<InputMethodState> {
     #[cfg(windows)]
     {
         let owner = window.hwnd().map_err(|error| IdeError::internal(error.to_string()))?.0 as usize;
@@ -158,7 +158,7 @@ pub async fn input_method_state(app: AppHandle, window: WebviewWindow) -> IdeRes
 #[specta::specta]
 pub async fn input_method_set(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     language: String,
     english_layout: String,
     chinese_layout: String,
@@ -183,7 +183,7 @@ pub async fn input_method_set(
 #[specta::specta]
 pub async fn input_method_toggle(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     english_layout: String,
     chinese_layout: String,
 ) -> IdeResult<InputMethodState> {

@@ -14,7 +14,7 @@ import type { EditorInput } from "@/workbench/contributions";
 import { setShowAfterUpdate, type WhatsNewData } from "./model";
 import styles from "./WhatsNew.module.css";
 
-const RELEASES = "https://github.com/l0ng-ai/openidea/releases";
+const RELEASES = "https://github.com/Fleetglow/ZH-OpenIDEA/releases";
 
 function releasePage(version: string) {
   return version ? RELEASES + "/tag/v" + version : RELEASES;

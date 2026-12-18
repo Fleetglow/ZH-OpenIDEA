@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": [
+  "description": "Trusted workbench webviews only; child browser pages must not inherit their host window's permissions.",
+  "webviews": [
     "main",
     "project-*",
     "settings-*",

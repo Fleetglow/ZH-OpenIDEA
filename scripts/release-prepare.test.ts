@@ -8,6 +8,7 @@ import {
   apiVersion,
   cargoVersion,
   parseVersion,
+  releaseVersions,
   setCargoVersion,
   setJsonVersion,
   syncApiSnapshot,
@@ -36,6 +37,14 @@ describe("versions", () => {
     expect(parseVersion("v0.1.38")).toBe("0.1.38");
     expect(() => parseVersion("0.1")).toThrow();
     expect(() => parseVersion(undefined)).toThrow();
+  });
+
+  it("encodes a Windows fork revision without changing the upstream base", () => {
+    expect(releaseVersions("v0.1.58.2")).toEqual({ base: "0.1.58", app: "0.1.58+2", public: "0.1.58.2" });
+    expect(releaseVersions("0.1.59.1")).toEqual({ base: "0.1.59", app: "0.1.59+1", public: "0.1.59.1" });
+    for (const invalid of ["0.1.58", "0.1.58.0", "0.1.58.01", "0.1.58.65536"]) {
+      expect(() => releaseVersions(invalid)).toThrow();
+    }
   });
 
   it("changes only the workspace version in Cargo.toml", () => {

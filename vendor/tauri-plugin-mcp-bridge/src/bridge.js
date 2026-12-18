@@ -5,6 +5,11 @@
 (function() {
    'use strict';
 
+   // Browser guests use Tauri webviews but do not participate in workbench automation.
+   if (window.__TAURI_INTERNALS__?.metadata?.currentWebview?.label?.startsWith('browser-guest-')) {
+      return;
+   }
+
    var ipcMonitorEnabled = false,
        originalInvoke = null,
        origLog, origDebug, origInfo, origWarn, origError, bridgeLogger;

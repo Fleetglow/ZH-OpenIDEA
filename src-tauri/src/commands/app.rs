@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use crate::windows::WorkbenchWindows;
 use ide_command::desktop_command;
 use ide_core::settings::Settings;
 use ide_core::{EventSink, IdeError, IdeResult};
@@ -281,7 +282,7 @@ fn settings_set_now(
                 return;
             }
             if crate::windows::auxiliary_parent(&caller).is_some()
-                && let Some(aux) = app.get_webview_window(&caller)
+                && let Some(aux) = app.workbench_window(&caller)
             {
                 let _ = aux.set_focus();
             }
